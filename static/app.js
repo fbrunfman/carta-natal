@@ -10,6 +10,7 @@ import { initSettings, load as loadSettings, ORB_DEFAULTS, ORBS_VERSION, sameOrb
 import { initSync, syncNow, connect as syncConnect, join as syncJoin, disconnect as syncOff, newCode, state as syncState, normCode, codeProblem, codeOk } from "./sync.js";
 import { fontPicker } from "./fontpick.js";
 import { initPlanetDialog } from "./planet-dialog.js";
+import { initZoom } from "./zoom.js";
 import { initAspectDialog } from "./aspect-dialog.js";
 import { profection, profectionHTML, featuredHTML, upcomingHTML, SOON_PERIODS } from "./summary.js";
 import { moonCornerHTML, moonLinesHTML, moonIcon, moonShade, setMoonArt, phasesHTML, calendarHTML, monthTitle, todayIn } from "./moon.js";
@@ -1269,7 +1270,10 @@ function drawWheel() {
   if (outer) $("#outKeyText").textContent = mode === "transit" ? "Tránsitos" : outer.short;
   if (typeof paintNoteMarks === "function") { paintNoteMarks(); paintLit(); }
   fitWheel();
+  wheelZoom.apply(`${chart.input.name || ""}|${chart.input.place || ""}|${chart.input.lat},${chart.input.lon}`);
 }
+// zoom y pantalla completa de la rueda (zoom.js)
+const wheelZoom = initZoom($("#wheel"), { info: () => ({ title: $("#title").textContent, sub: $("#sub").textContent }) });
 
 // La rueda y su leyenda entran en la pantalla: el lugar que queda debajo de lo que hay arriba de la rueda (encabezado,
 // modos, fecha de los tránsitos, el selector de viajes), sin bajar de 440 px. Se recalcula si algo de eso cambia de alto.
@@ -4332,6 +4336,7 @@ try {
         e.csig = r.csig;
         e.house = Object.fromEntries(TRIP_PLANETS.map((b) => [b, r.house[b]]));
         e.asp = r.asp.filter((x) => Array.isArray(x) && TRIP_PLANETS.includes(x[0]) && TRIP_PLANETS.includes(x[1]) && HARD.includes(x[2]));
+        if (Array.isArray(r.cusps) && r.cusps.length === 12 && r.cusps.every(Number.isFinite)) e.cusps = r.cusps;   // (para buscar la cúspide)
         if (r.reach && typeof r.reach === "object") {         // «Entre casas»: [la casa que sigue, "pass" | "both"]
           e.reach = Object.fromEntries(Object.entries(r.reach).filter(([id, x]) => TRIP_PLANETS.includes(id) && Array.isArray(x) && x[0] >= 1 && x[0] <= 12 && (x[1] === "pass" || x[1] === "both")));
         }
@@ -4348,7 +4353,8 @@ function findSave() {
   } catch {}
 }
 const posReady = (it) => find.pos.get(it.id)?.sig === trSig(it);                       // los signos
-const fullReady = (it) => posReady(it) && find.pos.get(it.id).csig === cfgSig() && !!find.pos.get(it.id).reach;   // también las casas, los aspectos y «Entre casas»
+const fullReady = (it) => posReady(it) && find.pos.get(it.id).csig === cfgSig() && !!find.pos.get(it.id).reach   // también las casas, los aspectos y «Entre casas»
+  && (!!find.pos.get(it.id).cusps || !!it.notime);                                                                // y las cúspides (las sin hora no tienen)
 
 async function retryBusy(call, alive) {
   for (let i = 0; ; i++) {
@@ -4371,7 +4377,8 @@ function posEntry(c) {
     .map((x) => [x.a, x.b, x.type, Math.round(x.orb * 100) / 100]);
   const reach = Object.fromEntries((c.orbs_v === ORBS_VERSION ? c.house_reach || [] : [])
     .filter((r) => TRIP_PLANETS.includes(r.id)).map((r) => [r.id, [r.also, r.kind]]));
-  return { lon, house, asp, reach };
+  const cusps = Array.isArray(c.houses?.cusps) && c.houses.cusps.length === 12 ? c.houses.cusps.map((x) => Math.round(x * 1e4) / 1e4) : null;
+  return { lon, house, asp, reach, ...(cusps ? { cusps } : {}) };
 }
 /** Al abrir (o crear) una carta guardada ya está calculada: sus posiciones quedan para la tarjeta y para buscar, sin
  *  otro pedido al servidor. (En la versión pública, antes solo se calculaban con el botón de Mis cartas.) */
@@ -4480,12 +4487,19 @@ const signTxt = (lon) => { const s = split(lon); return `<span class="g" aria-hi
 /** ¿La carta cumple la búsqueda por posición? Devuelve lo encontrado (para mostrarlo en la tarjeta) o null. */
 function posHits(it) {
   // sin planeta elegido, con signo o casa: cualquier planeta. En aspectos, si solo se eligió «con planeta», es ese.
-  const PL = mc.pl || (mc.sign !== "all" || mc.house !== "all" ? "any" : "");
+  // sin planeta, con signo y casa: la cúspide de esa casa en ese signo («Casa II en Piscis»)
+  const cusp = !mc.pl && mc.sign !== "all" && mc.house !== "all";
+  const PL = mc.pl || (!cusp && (mc.sign !== "all" || mc.house !== "all") ? "any" : "");
   const A = mc.a || (mc.b !== "any" ? mc.b : ""), B = mc.a ? mc.b : "any";
   // sin hora: no hay Ascendente, Medio Cielo ni casas (sí signos y aspectos entre planetas)
-  if (it.notime && PL && (PL === "asc" || PL === "mc" || mc.house !== "all")) return null;
+  if (it.notime && (cusp || PL && (PL === "asc" || PL === "mc" || mc.house !== "all"))) return null;
   const hits = [];
   const P = find.pos.get(it.id);
+  if (cusp) {
+    const lon = P.cusps?.[+mc.house - 1];
+    if (!Number.isFinite(lon) || split(lon).sign !== +mc.sign) return null;
+    hits.push(`Cúspide de la casa ${roman(+mc.house)} · ${signTxt(lon)}`);
+  }
   // las casas de un planeta: la suya o, con «Entre casas», también (o solo) la que sigue si está cerca de su cúspide
   const housesOf = (id) => {
     const r = mc.spill ? P.reach?.[id] : null;
@@ -4692,12 +4706,15 @@ const pkHouses = (off = false) => Array.from({ length: 12 }, (_, i) => [String(i
 const PK_ASP = ["square", "opposition", "conjunction"];
 const pkAsps = () => PK_ASP.map((t) => [t, `<span class="a-ic" aria-hidden="true">${ASPECT[t].icon}</span><span class="pk-al">${ASPECT[t].name}</span>`, ASPECT[t].name]);
 /** «Filtros activos»: un chip por búsqueda (posición y aspecto); f con "" para «cualquiera». Tocar uno lo saca. */
-function pkChipsHTML(f, hardWord, aspAlone = false) {
+function pkChipsHTML(f, hardWord, aspAlone = false, cuspOk = false) {
   const out = [];
   const g = (id) => id === "asc" || id === "mc" ? `<span class="pk-t">${BODY[id].tag}</span>` : `<span class="g" aria-hidden="true">${glyphHTML(id)}</span>`;
   const sg = (i) => `<span class="g" aria-hidden="true">${signHTML(+i)}</span>`;
   const x = `<svg class="pk-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>`;
-  if (f.sign !== "" || f.house) {
+  if (cuspOk && !f.pl && f.sign !== "" && f.house) {        // (Mis cartas) sin planeta: la cúspide de la casa en ese signo
+    const txt = `Casa ${roman(+f.house)} en ${SIGNS[+f.sign]} (cúspide)`;
+    out.push(`<button type="button" class="pk-chip" data-clear="pos" aria-label="Quitar: ${esc(txt)}">Casa ${roman(+f.house)} en ${sg(f.sign)} <span class="pk-w">(cúspide)</span>${x}</button>`);
+  } else if (f.sign !== "" || f.house) {
     const who = f.pl ? g(f.pl) : "Cualquier planeta";
     const txt = `${f.pl ? BODY[f.pl].name : "Cualquier planeta"}${f.sign !== "" ? ` en ${SIGNS[+f.sign]}` : ""}${f.house ? `${f.sign !== "" ? "," : " en"} casa ${roman(+f.house)}` : ""}`;
     out.push(`<button type="button" class="pk-chip" data-clear="pos" aria-label="Quitar: ${esc(txt)}">${who}${f.sign !== "" ? ` en ${sg(f.sign)}` : ""}${f.house ? `${f.sign !== "" ? " ·" : " en"} Casa ${roman(+f.house)}` : ""}${x}</button>`);
@@ -4725,7 +4742,7 @@ function paintMcPickers(angle) {
   pkRow($("#mcAsp"), pkAsps(), mc.asp, "hard", set("asp"));
   pkRow($("#mcB"), pkPlanets().map((x) => [...x, x[0] === mc.a]), mc.b, "any", set("b"));
   const chips = pkChipsHTML({ pl: mc.pl, sign: mc.sign === "all" ? "" : mc.sign, house: mc.house === "all" ? "" : mc.house,
-    a: mc.a, asp: mc.asp === "hard" ? "" : mc.asp, b: mc.b === "any" ? "" : mc.b }, "aspecto duro");
+    a: mc.a, asp: mc.asp === "hard" ? "" : mc.asp, b: mc.b === "any" ? "" : mc.b }, "aspecto duro", false, true);
   $("#mcActiveChips").innerHTML = chips;
   $("#mcActive").hidden = !chips;
 }
@@ -4794,7 +4811,8 @@ function renderMyCharts() {
   const angle = mc.pl === "asc" || mc.pl === "mc";
   if (angle && mc.house !== "all") mc.house = "all";
   if (mc.a && mc.b === mc.a) mc.b = "any";
-  $("#mcSpill").disabled = angle || mc.house === "all";
+  const cuspMode = !mc.pl && mc.sign !== "all" && mc.house !== "all";
+  $("#mcSpill").disabled = angle || mc.house === "all" || cuspMode;
   paintMcPickers(angle);
   const posOn = mc.sign !== "all" || mc.house !== "all" || !!mc.a || mc.b !== "any";
   const needFull = mc.house !== "all" || !!mc.a || mc.b !== "any";
@@ -4806,7 +4824,8 @@ function renderMyCharts() {
   calc.hidden = !posOn || find.running || !missing.length;
   calc.textContent = failed.length ? "Reintentar" : `Calcular posiciones (${missing.length} ${missing.length === 1 ? "carta" : "cartas"})`;
   $("#mcProg").textContent = find.running ? `Calculando posiciones: ${find.done} de ${find.total}` : "";
-  $("#mcNote").textContent = "Las posiciones y los aspectos usan los orbes de Configuración; sin aspecto elegido, valen los aspectos duros de los viajes de planetas." +
+  $("#mcNote").textContent = "Sin planeta, signo y casa buscan la cúspide («Casa II en Piscis»); solo el signo o solo la casa, cualquier planeta. " +
+    "Las posiciones y los aspectos usan los orbes de Configuración; sin aspecto elegido, valen los aspectos duros de los viajes de planetas." +
     (isPublic() ? " Cada carta se calcula una vez: los datos de nacimiento se envían al servidor solo para eso; las posiciones quedan en este navegador." : "");
   const anyFilter = !!(mc.q.trim() || mc.letter || mc.group || mc.pl || posOn || mc.asp !== "hard");
   $("#mcFiltersSum").textContent = posOn ? "Búsqueda activa" : "";

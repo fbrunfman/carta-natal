@@ -137,7 +137,9 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     - **por posición**, con **filas de botones con símbolos** (planetas, Asc y MC; los 12 signos; las casas I–XII;
       Cuadratura / Oposición / Conjunción; tocar uno lo elige y tocar el elegido lo suelta) y abajo **«Filtros activos»**:
       un chip por búsqueda (la × lo saca) y «Limpiar filtros». Sin planeta elegido, el signo o la casa valen para
-      cualquier planeta; sin aspecto elegido, valen los aspectos duros de los viajes. *Planeta en signo / casa* (un planeta —o cualquiera, el Ascendente o el Medio Cielo— en un
+      cualquier planeta; **sin planeta pero con signo y casa, se busca la cúspide**: «Casa II en Piscis» son las cartas cuya
+      casa II empieza en Piscis (el resultado dice «Cúspide de la casa II · Piscis 21°41′»; ahí «Entre casas» no corre).
+      Sin aspecto elegido, valen los aspectos duros de los viajes. *Planeta en signo / casa* (un planeta —o cualquiera, el Ascendente o el Medio Cielo— en un
       signo, en una casa o en los dos; el Ascendente y el Medio Cielo solo con signo; con **«con Entre casas»** la casa se
       cuenta con la lógica del botón «Entre casas»: un planeta cerca de la cúspide de la casa que sigue cuenta también en
       ella, o solo en ella si está en cúspide, con los orbes de *Reglas avanzadas*, y la tarjeta lo dice: «casas X y XI» o
@@ -437,6 +439,19 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     elegido a mano se respeta. Solo viajan los diez planetas
     (sin nodo).
   - No sale en la hoja impresa (la rueda sí, con los viajeros si el botón está prendido).
+- **Zoom y pantalla completa de la rueda** (`static/zoom.js`): arriba a la derecha de la rueda hay **+** y **pantalla
+  completa**; al acercar aparecen **−**, el porcentaje y **ver la rueda entera**. El zoom cambia el `viewBox` del `<svg>`
+  (se redibuja nítido) y solo toca la rueda, no las tablas ni la página. Hasta 600 %.
+  - Compu: **Ctrl o ⌘ + rueda del mouse**, o **pellizco en el trackpad**, acercan donde está el cursor. Acercada, la rueda
+    del mouse (o dos dedos en el trackpad) y **arrastrar** la mueven; arrastrar no abre la lectura del planeta.
+  - Celular y tablet: **pellizcar con dos dedos** acerca; acercada, **un dedo** la mueve. Sin zoom, un dedo hace scroll
+    de la página como siempre.
+  - **Pantalla completa**: solo la rueda, con el nombre y los datos arriba a la izquierda; pide la pantalla completa del
+    navegador si la hay (en el iPhone no existe: ocupa toda la ventana). El mouse sigue marcando aspectos y la ficha se
+    abre igual. Ahí la rueda del mouse acerca sola, y **+ / − / 0** acercan, alejan y vuelven al 100 %. Se sale con
+    **Esc** o con el mismo botón.
+  - El zoom se mantiene al mover la hora o cambiar de vista; con otra carta vuelve a la rueda entera. Al imprimir sale
+    la rueda entera.
 - **Qué aspectos se ven** (Configuración → *Aspectos*): ocho botones, uno por tipo (conjunción, oposición, trígono,
   cuadratura, sextil, semicuadratura, sesquicuadratura y quincuncio). Apagar uno lo saca de **la rueda** (rayas, símbolos y circulitos),
   **la lista de Aspectos**, **el Cuadro y la cuadrícula**, **los aspectos de tránsitos y sinastría** y **el calendario de
@@ -840,6 +855,7 @@ assets/           launcher.sh (lo que ejecuta la app), AppIcon.icns, hacer_icono
 static/           interfaz
   index.html, style.css, app.js     página y lógica
   wheel.js                          dibujo de la rueda
+  zoom.js                           zoom y pantalla completa de la rueda
   layout.js                         planetas dentro de su casa; separación del anillo exterior
   astro-data.js                     nombres, aspectos, formato de posiciones, círculos de color de cada cuerpo
   settings.js                       Configuración (el panel del engranaje): estilo, letras, tinte, letra, tamaños, tipos de aspecto, orbes, «Entre casas» y viajes (se guarda y se aplica)

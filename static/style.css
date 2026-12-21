@@ -3138,3 +3138,53 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
 @media (hover: none) and (pointer: coarse) and (orientation: portrait) and (min-width: 641px) and (max-width: 1100px) {
   :root[data-mbar] .stage .data { max-width: none; }
 }
+
+/* ---- zoom y pantalla completa de la rueda (zoom.js) ----------------------------------------------------------------- */
+.wheel-fig { position: relative; }
+#wheel { touch-action: pan-x pan-y; }            /* el pellizco sobre la rueda es el zoom de la rueda, no el de la página */
+#wheel.zoomed { touch-action: none; cursor: grab; }
+#wheel.zoomed.panning { cursor: grabbing; }
+.wz {
+  position: absolute; z-index: 4; display: flex; align-items: center; gap: 1px; padding: 3px;
+  border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--ink-2); opacity: .7; transition: opacity .15s, box-shadow .15s;
+}
+.wheel-fig:hover .wz, .wz:focus-within, .wz.on { opacity: 1; }
+.wz.on { border-color: var(--line-strong); box-shadow: 0 4px 16px rgba(0, 0, 0, .1); color: var(--ink); }
+.wz button {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px;
+  background: none; color: inherit;
+}
+.wz button:hover:not(:disabled) { background: var(--hover); }
+.wz button:disabled { opacity: .35; cursor: default; }
+.wz button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.wz svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wz .wz-pct { min-width: 46px; text-align: center; font-size: calc(12.5px * var(--fs)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wz .wz-sep { width: 1px; height: 18px; margin: 0 2px; background: var(--line-strong); }
+.wz:not(.on) .wz-z { display: none; }
+.wz:not(.on) .wz-sep { display: none; }
+.wf-head { display: none; }
+@media (hover: none) { .wz { opacity: 1; } .wz button { width: 38px; height: 38px; } }
+
+:root[data-wfull] { overflow: hidden; }
+:root[data-wfull] .stage > .wheel-fig {
+  position: fixed; inset: 0; z-index: 44; display: grid !important; place-items: center; margin: 0; padding: 0;
+  background: var(--bg); border: 0; border-radius: 0; box-shadow: none;
+}
+:root[data-wfull] .stage > .wheel-fig > #wheel {
+  width: min(94vh, 96vw); width: min(94dvh, 96vw); height: auto; max-width: none; max-height: none; margin: 0;
+}
+:root[data-wfull] .wheel-fig .legend { display: none; }
+:root[data-wfull] .wz { position: fixed; top: 14px; right: 16px; z-index: 45; opacity: 1; padding: 4px; }
+:root[data-wfull] .wz button { width: 38px; height: 38px; }
+:root[data-wfull] .wf-head {
+  display: block; position: fixed; z-index: 45; top: 16px; left: 20px; max-width: min(420px, 40vw);
+  color: var(--ink-2); font-size: calc(13px * var(--fs)); line-height: 1.35;
+}
+:root[data-wfull] .wf-head strong { display: block; color: var(--ink); font-size: calc(21px * var(--fs)); font-family: var(--serif, inherit); }
+@media (max-width: 640px), (hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 1100px) {
+  :root[data-wfull] .wf-head { right: 160px; max-width: none; }
+  :root[data-wfull] .wf-head span { display: none; }
+  :root[data-wfull] .fab, :root[data-wfull] .mbar { display: none !important; }
+}
+@media print { .wz, .wf-head { display: none !important; } }
