@@ -139,7 +139,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     *Lista*: una tabla con nombre, grupo, nacimiento, lugar, Sol, Luna y Ascendente (los símbolos en el color de su elemento; el grado, al
     pasar el mouse), con los títulos fijos arriba. **Se ordena tocando un título** (de nuevo, al revés; `carta:mcorder`). Por Sol, Luna o
     Ascendente van de Aries a Piscis y por grado, con un separador por signo y cuántas hay («Piscis · 7»); por grupo, un separador por grupo. Las que no
-    tienen hora van al final por Ascendente. Si no entran las columnas (menos de 940 px: celular, iPad parado), la lista son renglones como los del inicio.
+    tienen hora van al final por Ascendente. Las columnas son las que entran (`mcWide`): en el iPad parado, sin grupo ni lugar (el grupo es un punto de color al lado del nombre); en el celular, el nombre y los tres símbolos, y «Favoritas» pasa al menú «···».
     *Grilla*: las tarjetas, en 4 columnas, 3, 2 o 1 según el ancho. El menú de orden vale para las dos vistas. Se ven todas
     seguidas; recién con más de 100 hay páginas (`MC_PAGE`). Cada carta tiene la **estrella** de favorita y **«···»** (Editar / Eliminar, este con dos
     toques); en la lista, además, el lápiz al pasar el mouse. Lo que filtra queda a la vista en **chips con ×**, con «7 de 44» y «Limpiar filtros». Se buscan:

@@ -4477,7 +4477,7 @@ function paintHomeTabs(items) {
   return groups.find((g) => "g:" + gkey(g) === homeTab) || "";
 }
 /** Un renglón de «Mis cartas»: el grupo, el nombre, los datos y el Sol, la Luna y el Ascendente; a la derecha la estrella y «⋮». */
-function homeRow(it, { hits = [] } = {}) {
+function homeRow(it) {
   const row = elx("div", { className: "hr" });
   row.dataset.id = it.id;
   const open = elx("button", { type: "button", className: "hr-open", title: `Abrir la carta de ${it.name}` }, () => openSaved(it));
@@ -4489,7 +4489,6 @@ function homeRow(it, { hits = [] } = {}) {
   open.append(elx("b", { className: "hr-nm", textContent: it.name }),
     elx("small", { className: "hr-sub", textContent: [dmyOf(it.date), it.notime ? "sin hora" : it.time || "", (it.place || "").split(",")[0]].filter(Boolean).join(" · ") }));
   if (posReady(it)) { const t = elx("span", { className: "hr-trio" }); t.append(...trioPills(it, find.pos.get(it.id).lon)); open.append(t); }
-  if (hits.length) open.append(hitsBox(hits));
   row.append(open, starBtn(it), moreBtn(it));
   return row;
 }
@@ -4767,7 +4766,7 @@ const fold = (t) => t.toLocaleLowerCase("es").normalize("NFD").replace(/[̀-ͯ]/
     try { localStorage.setItem(MC_VIEW_KEY, mc.view); } catch { /* idem */ }
     renderMyCharts();
   });
-  // la lista es una tabla si entran las columnas; si no, renglones: al cruzar ese ancho se vuelve a dibujar
+  // la lista lleva las columnas que entran: al cruzar uno de esos anchos se vuelve a dibujar
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (page === "charts" && mc.wide !== undefined && mc.wide !== mcWide()) renderMyCharts(); }).observe($("#charts"));
   $("#mcAll").addEventListener("click", () => { Object.assign(mc, { fav: false, group: "", page: 1 }); renderMyCharts(); });
   $("#mcFav").addEventListener("click", () => { mc.fav = !mc.fav; mc.page = 1; renderMyCharts(); });
@@ -4888,6 +4887,9 @@ function paintCardMenu() {
   const ed = elx("button", { type: "button", className: "cmenu-i" }, () => { closeCardMenu(false); openForm("edit", it); });
   ed.setAttribute("role", "menuitem");
   ed.innerHTML = `${PENCIL}<span>Editar</span>`;
+  const on = isPinned(it.id), fav = elx("button", { type: "button", className: "cmenu-i" }, () => { closeCardMenu(false); setPinned(it.id, !on); });
+  fav.setAttribute("role", "menuitem");
+  fav.innerHTML = `${MARK}<span>${on ? "Quitar de favoritas" : "Agregar a favoritas"}</span>`;
   const del = elx("button", { type: "button", className: "cmenu-i cmenu-del" });
   del.setAttribute("role", "menuitem");
   del.innerHTML = `${TRASH}<span>${arm ? "¿Eliminar? Tocá de nuevo" : "Eliminar"}</span>`;
@@ -4910,7 +4912,7 @@ function paintCardMenu() {
       if (page === "charts") $("#mcCount").textContent = `No se pudo eliminar: ${err.message}`;
     }
   });
-  cardMenu.el.replaceChildren(ed, del);
+  cardMenu.el.replaceChildren(ed, ...(page === "charts" && mc.view === "list" && mc.wide === "mini" ? [fav] : []), del);
 }
 function placeCardMenu() {
   const m = cardMenu.el, b = cardMenu.open;
@@ -5043,7 +5045,8 @@ function setGPop(open, focusBtn = false) {
   if (open) (p.querySelector("[aria-pressed=true]") || p.querySelector("button"))?.focus({ preventScroll: true });
   else if (focusBtn) $("#mcGBtn").focus({ preventScroll: true });
 }
-const mcWide = () => $("#charts").clientWidth >= 940;
+// cuántas columnas entran: todas; sin grupo ni lugar (iPad parado); o el nombre y los tres símbolos (celular)
+const mcWide = () => { const w = $("#charts").clientWidth; return w >= 940 ? "full" : w >= 600 ? "mid" : "mini"; };
 /** Las cartas ordenadas y, si el orden es por signo o por grupo, el rótulo de cada una (para los separadores). */
 function sortMyCharts(all) {
   const az = (a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }), d = mc.dir, o = mc.order;
@@ -5060,20 +5063,22 @@ function sortMyCharts(all) {
   return { items, headOf: o === "group" ? (it) => first(it) || "Sin grupo" : null };
 }
 const headHTML = (h, n) => (typeof h === "number" ? `<span class="g el-${ELS[h % 4]}" aria-hidden="true">${signHTML(h)}</span>${SIGNS[h]}` : esc(h)) + ` <span class="mt-n">· ${n}</span>`;
-/** La lista en pantallas anchas: una tabla con los títulos fijos arriba. */
-function chartTable(shown, hitsOf, headOf, count) {
-  const t = elx("table", { className: "mt" }), head = elx("thead"), body = elx("tbody"), hr = elx("tr");
-  const COLS = [["", ""], ["az", "Nombre"], ["group", "Grupo"], ["birth", "Nacimiento"], ["place", "Lugar"], ["sun", "Sol"], ["moon", "Luna"], ["asc", "Ascendente"], ["", ""]];
+/** La lista: una tabla con los títulos fijos arriba. `size`: qué columnas lleva (mcWide). */
+function chartTable(shown, hitsOf, headOf, count, size) {
+  const full = size === "full", mini = size === "mini";
+  const t = elx("table", { className: `mt mt-${size}` }), head = elx("thead"), body = elx("tbody"), hr = elx("tr");
+  const COLS = [["", ""], ["az", "Nombre"], ["group", "Grupo"], ["birth", "Nacimiento"], ["place", "Lugar"], ["sun", "Sol"], ["moon", "Luna"], ["asc", full ? "Ascendente" : "Asc"], ["", ""]]
+    .filter(([o], i) => full || (o !== "group" && o !== "place" && !(mini && (o === "birth" || i === 0))));
   for (const [o, label] of COLS) {
     const th = elx("th", { scope: "col" });
     if (o) {
       const on = mc.order === o;
-      const b = elx("button", { type: "button", className: "mt-sort", title: on ? "Dar vuelta el orden" : `Ordenar por ${label}` }, () => { setMcOrder(o, on ? -mc.dir : 1); document.querySelector(`.mt-sort[data-o="${o}"]`)?.focus({ preventScroll: true }); });
+      const b = elx("button", { type: "button", className: "mt-sort", ariaLabel: `Ordenar por ${o === "asc" ? "Ascendente" : label}`, title: on ? "Dar vuelta el orden" : `Ordenar por ${label}` }, () => { setMcOrder(o, on ? -mc.dir : 1); document.querySelector(`.mt-sort[data-o="${o}"]`)?.focus({ preventScroll: true }); });
       b.dataset.o = o;
-      b.innerHTML = `${o === "sun" || o === "moon" ? mark(o) : ""}<span>${label}</span><svg class="mt-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="${on && mc.dir < 0 ? "M12 5v14M6.5 13.5 12 19l5.5-5.5" : "M12 19V5M6.5 10.5 12 5l5.5 5.5"}"/></svg>`;
+      b.innerHTML = `${o === "sun" || o === "moon" ? mark(o) : ""}<span${mini && (o === "sun" || o === "moon") ? ` class="sr"` : ""}>${label}</span><svg class="mt-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="${on && mc.dir < 0 ? "M12 5v14M6.5 13.5 12 19l5.5-5.5" : "M12 19V5M6.5 10.5 12 5l5.5 5.5"}"/></svg>`;
       th.append(b);
       th.setAttribute("aria-sort", on ? (mc.dir > 0 ? "ascending" : "descending") : "none");
-    } else th.innerHTML = `<span class="sr">${th === hr.firstChild || !hr.childElementCount ? "Favorita" : "Acciones"}</span>`;
+    } else th.innerHTML = `<span class="sr">${!mini && !hr.childElementCount ? "Favorita" : "Acciones"}</span>`;
     hr.append(th);
   }
   head.append(hr);
@@ -5086,26 +5091,37 @@ function chartTable(shown, hitsOf, headOf, count) {
     const tr = elx("tr", { className: "mt-row" }, (e) => { if (!e.target.closest("button") && !getSelection()?.toString()) openSaved(it); });
     tr.dataset.id = it.id;
     const td = (cls, ...kids) => { const c = elx("td", { className: cls }); c.append(...kids); tr.append(c); return c; };
-    td("mt-star", starBtn(it));
+    if (!mini) td("mt-star", starBtn(it));
     const nm = td("mt-nm", elx("button", { type: "button", className: "mt-open", textContent: it.name, title: `Abrir la carta de ${it.name}` }, () => openSaved(it)));
-    if (hitsOf.has(it.id)) nm.append(hitsBox(hitsOf.get(it.id)));
-    td("mt-g", ...(it.groups || []).map((g) => { const x = elx("span", { className: "mt-gr", textContent: g }); x.style.setProperty("--gh", groupHue(g)); return x; }));
-    td("mt-num", [dmyOf(it.date), it.notime ? "sin hora" : String(it.time || "").slice(0, 5)].filter(Boolean).join(" · "));
-    td("mt-pl", (it.place || "").split(",")[0]);
+    if (full && hitsOf.has(it.id)) nm.append(hitsBox(hitsOf.get(it.id)));
+    if (!full && it.groups?.length) {                    // sin la columna Grupo: un punto con su color adelante del nombre
+      const dot = elx("span", { className: "gdot", title: it.groups.join(" · ") });
+      dot.style.setProperty("--gh", groupHue(it.groups[0]));
+      dot.append(elx("span", { className: "sr", textContent: it.groups.join(", ") }));
+      nm.prepend(dot);
+    }
+    if (mini && isPinned(it.id)) nm.append(elx("span", { className: "mt-fav", innerHTML: MARK, title: "Favorita" }));
+    if (full) td("mt-g", ...(it.groups || []).map((g) => { const x = elx("span", { className: "mt-gr", textContent: g }); x.style.setProperty("--gh", groupHue(g)); return x; }));
+    if (!mini) td("mt-num", [dmyOf(it.date), it.notime ? "sin hora" : String(it.time || "").slice(0, 5)].filter(Boolean).join(" · "));
+    if (full) td("mt-pl", (it.place || "").split(",")[0]);
     const pos = posReady(it) ? find.pos.get(it.id).lon : null;
     for (const id of ["sun", "moon", "asc"]) {
       const c = td("mt-sg");
       if (!pos || (id === "asc" && it.notime)) { c.innerHTML = `<span class="mt-na" title="${pos ? "Sin hora de nacimiento: no se conoce el Ascendente" : "Todavía no se calculó"}">—</span>`; continue; }
       const x = split(pos[id]);
       c.title = `${x.deg}°${String(x.min).padStart(2, "0")}′ de ${SIGNS[x.sign]}`;
-      c.innerHTML = `<span class="g el-${ELS[x.sign % 4]}" aria-hidden="true">${signHTML(x.sign)}</span>${SIGNS[x.sign]}`;
+      c.innerHTML = `<span class="g el-${ELS[x.sign % 4]}" aria-hidden="true">${signHTML(x.sign)}</span>${mini ? `<span class="sr">${SIGNS[x.sign]}</span>` : SIGNS[x.sign]}`;
     }
     const ed = elx("button", { type: "button", className: "hr-b mt-ed", title: "Editar los datos" }, () => openForm("edit", it));
     ed.innerHTML = PENCIL; ed.setAttribute("aria-label", `Editar ${it.name}`);
     const box = elx("div", { className: "mt-acts" });
-    box.append(ed, moreBtn(it));
+    box.append(...(full ? [ed] : []), moreBtn(it));
     td("mt-act", box);
     body.append(tr);
+    if (!full && hitsOf.has(it.id)) {                    // lo que encontró la búsqueda, en su propio renglón
+      const th = elx("tr", { className: "mt-hit" }), c = elx("td", { colSpan: COLS.length });
+      c.append(hitsBox(hitsOf.get(it.id))); th.append(c); body.append(th);
+    }
   }
   t.append(head, body);
   return t;
@@ -5209,17 +5225,17 @@ function renderMyCharts() {
   if (headOf) for (const it of list) cnt.set(headOf(it), (cnt.get(headOf(it)) || 0) + 1);
   const wide = mc.wide = mcWide(), box = $("#mcList");
   if (!shown.length) box.replaceChildren();
-  else if (mc.view === "list" && wide) box.replaceChildren(chartTable(shown, hitsOf, headOf, cnt));
-  else {                                                 // la grilla, o los renglones de la lista en pantallas angostas
-    const cls = mc.view === "list" ? "home-rows mc-rows" : "hc-cards mc-list", parts = [];
+  else if (mc.view === "list") box.replaceChildren(chartTable(shown, hitsOf, headOf, cnt, wide));
+  else {
+    const parts = [];
     let prev, cur = null;
     for (const it of shown) {
       const h = headOf ? headOf(it) : "";
       if (!cur || h !== prev) {
         if (headOf) { const t = elx("h3", { className: "mc-sep" }); t.innerHTML = headHTML(h, cnt.get(h)); parts.push(t); }
-        parts.push(cur = elx("div", { className: cls })); prev = h;
+        parts.push(cur = elx("div", { className: "hc-cards mc-list" })); prev = h;
       }
-      cur.append(mc.view === "list" ? homeRow(it, { hits: hitsOf.get(it.id) || [] }) : listItem(it, { hits: hitsOf.get(it.id) || [] }));
+      cur.append(listItem(it, { hits: hitsOf.get(it.id) || [] }));
     }
     box.replaceChildren(...parts);
   }
