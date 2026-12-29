@@ -13,8 +13,10 @@ import { initPlanetDialog } from "./planet-dialog.js";
 import { initZoom } from "./zoom.js";
 import { initAspectDialog } from "./aspect-dialog.js";
 import { profection, profectionHTML, featuredHTML, upcomingHTML, SOON_PERIODS } from "./summary.js";
-import { moonCornerHTML, moonLinesHTML, moonIcon, moonShade, setMoonArt, phasesHTML, calendarHTML, monthTitle, todayIn } from "./moon.js";
-import { layoutSky, planetHTML, skyInfoHTML, skyShellHTML } from "./sky.js";
+import { moonLinesHTML, moonIcon, moonShade, setMoonArt, phasesHTML, calendarHTML, monthTitle, todayIn } from "./moon.js";
+import { layoutSky, planetHTML, skyInfoHTML, skyShellHTML, natalRingHTML, natalInfoHTML } from "./sky.js";
+import { eventsOf } from "./hoy.js";
+import { miniWheel } from "./mini.js";
 import { pickPoem, poemHTML } from "./poems.js";
 import { showCombine, refreshCombine } from "./combinar.js";
 import { keyPl, keyAsp, keyHouse, parseKey, snapOf, changeOf, aspectBetween, noteCount, cleanNotes, touches, refExists, detectRefs, newId, REF_MAX, toSymbols } from "./notes.js";
@@ -4054,7 +4056,6 @@ const homeSky = createSky3d($("#homeSky3d"), {
   fetchUTC: skyUTC, nearest: nearPlace, onToggle: () => {},
   onError: () => { if (page === "home" && hsky === "horizon" && !moon.err) { setTimeout(() => { if (page === "home") paintHsky(); }, 8000); } },
 }, { home: true });
-$("#homeSky3d .s3-panel header").insertAdjacentHTML("beforeend", `<a class="hsky-go" href="#cielo">Abrir en Cielo 3D <span aria-hidden="true">→</span></a>`);
 
 // La página «Cielo 3D» (#cielo): el cielo de ahora con todas las herramientas y, si se quiere, el de cualquier carta guardada.
 // La carta se carga solo ahí: la que está abierta en «Carta» no cambia.
@@ -4088,6 +4089,7 @@ function paintHsky() {
   document.querySelectorAll("#hskyPick button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hsky === hsky)));
   $("#homeSky3d").hidden = !hz;
   if (hz) $("#skyWrap").hidden = true;
+  $("#skyOver").hidden = hz || !!moon.err || !saved.items.length;
   if (hz && page === "home") homeSky.startNow(); else homeSky.stopNow();
 }
 $("#hskyPick").addEventListener("click", (e) => {
@@ -4099,10 +4101,7 @@ $("#hskyPick").addEventListener("click", (e) => {
 });
 
 function renderHome() {
-  const tz = moonTz();
-  try {
-    $("#homeSub").textContent = cap(new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(new Date()));
-  } catch { $("#homeSub").textContent = ""; }
+  paintHomeHead();
   const wrap = $("#skyWrap"), err = $("#homeErr");
   if (moon.now || !moon.err) {
     wrap.hidden = false;
@@ -4123,22 +4122,98 @@ function renderHome() {
   }
   paintHsky();
   renderHomeCharts();
+  paintDay();
 }
+
+// -- el encabezado (la fecha, el lugar, la hora y la estación) y los eventos del día
+/** Desde dónde se mira: tu ubicación, si la diste (queda en este navegador), o el mismo lugar que usa el horizonte. */
+function homePlace() {
+  try { const h = JSON.parse(localStorage.getItem("carta:here")); if (Number.isFinite(h?.lat) && Number.isFinite(h?.lon)) return { lat: h.lat, lon: h.lon, name: nearPlace(h.lat, h.lon) || "Tu ubicación" }; } catch { /* sin lugar guardado */ }
+  const f = skyFallback(), i = f.chart.input;
+  return { lat: i.lat, lon: i.lon, name: String(f.place || "").split(",")[0] };
+}
+function paintHomeHead() {
+  const now = new Date(), p = homePlace(), sun = moon.now?.planets?.find((x) => x.id === "sun");
+  $("#homeTitle").textContent = cap(new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long" }).format(now));
+  // la estación va de equinoccio a solsticio, y al revés en cada hemisferio (en el trópico no se dice)
+  const season = sun && Math.abs(p.lat) > 23.5 ? ["Primavera", "Verano", "Otoño", "Invierno"][(Math.floor(sun.lon / 90) + (p.lat < 0 ? 2 : 0)) % 4] : "";
+  $("#homeSub").textContent = [p.name, new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now), season].filter(Boolean).join(" · ");
+}
+const day = { key: "", skies: null, busy: false, list: null, at: "" };
+const DAY_KEY = "carta:day";
+/** El cielo de hoy a las 0, a las 12 y a las 24: con eso alcanza para saber a qué hora pasa cada cosa (hoy.js). */
+async function paintDay() {
+  const t = new Date(), from = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime(), to = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1).getTime();
+  const key = String(from);
+  if (day.key !== key) {
+    Object.assign(day, { key, skies: null, list: null });
+    try { const r = JSON.parse(sessionStorage.getItem(DAY_KEY)); if (r?.key === key && r.skies?.length === 3) day.skies = r.skies; } catch { /* se calcula */ }
+  }
+  if (!day.skies) {
+    if (day.busy || moon.err) return;
+    day.busy = true;
+    try {
+      const skies = [];
+      for (const ms of [from, (from + to) / 2, to]) {
+        const c = await retryBusy(() => skyUTC(new Date(ms)), () => page === "home");
+        skies.push({ ms, jd: c.time.jd, mc: c.angles.mc, bodies: c.bodies.map(({ id, lon, blat, speed }) => ({ id, lon, blat, speed })) });
+      }
+      if (day.key !== key) return;
+      day.skies = skies;
+      try { sessionStorage.setItem(DAY_KEY, JSON.stringify({ key, skies })); } catch { /* sin almacenamiento */ }
+    } catch { return; } finally { day.busy = false; }       // sin conexión no se muestra; se vuelve a probar con la próxima lectura del cielo
+  }
+  const p = homePlace(), at = `${p.lat},${p.lon}`;
+  if (!day.list || day.at !== at) { day.at = at; day.list = eventsOf(day.skies, p, from, to); }
+  const now = Date.now(), next = day.list.find((e) => e.ms > now), hm = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  $("#homeDay").hidden = !day.list.length;
+  $("#homeDayList").innerHTML = day.list.map((e) => {
+    const x = ASPECT[e.type], ic = e.kind === "aspect" ? `${badge(e.id)}<span class="a-ic ${x.cls}">${x.icon}</span>${badge(e.other)}`
+      : e.kind === "phase" ? moonIcon({ conjunction: 0, opposition: 180 }[e.type] ?? (e.text.endsWith("creciente") ? 90 : 270), moon.south)
+      : e.kind === "sign" ? `${badge(e.id)}<span class="g">${signHTML(e.sign)}</span>` : e.kind === "turn" ? badge(e.id) : `${badge(e.id)}<svg class="hd-ar" viewBox="0 0 24 24"><path d="${e.kind === "rise" ? "M12 15V4M7.5 8.5 12 4l4.5 4.5" : "M12 4v11M7.5 10.5 12 15l4.5-4.5"}M4 20h16"/></svg>`;
+    return `<li class="${e.ms <= now ? "past" : e === next ? "next" : ""}"><time>${hm.format(e.ms)}</time><span class="hd-ic" aria-hidden="true">${ic}</span><span>${esc(e.text)}</span></li>`;
+  }).join("");
+}
+addEventListener("carta:here", () => { if (page === "home") { paintHomeHead(); paintDay(); } });
+
+// -- superponer una carta en el mapa: sus planetas natales en el borde, afuera de los de hoy. La que se eligió se recuerda acá.
+const OVER_KEY = "carta:homeover";
+let overId = "";
+try { overId = localStorage.getItem(OVER_KEY) || ""; } catch { /* ninguna */ }
+function paintOver() {
+  const sel = $("#skyOverSel"), it = overId && saved.find(overId), items = [...saved.items].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  sel.replaceChildren(new Option("Superponer una carta…", ""), ...items.map((x) => new Option(x.name, x.id)));
+  if (it) { sel.options[0].textContent = "Sin superponer"; sel.selectedOptions[0].selected = false; sel.value = it.id; }
+  const on = !!it && posReady(it);
+  $("#skyOverLeg").hidden = !on;
+  if (on) $("#skyOverLeg .so-natal").textContent = `Carta de ${it.name}`;
+  return on ? { name: it.name, lon: find.pos.get(it.id).lon } : null;
+}
+$("#skyOverSel").addEventListener("change", async (e) => {
+  overId = e.target.value; skyState.sel = null;
+  try { localStorage.setItem(OVER_KEY, overId); } catch { /* idem */ }
+  const it = overId && saved.find(overId);
+  if (it && !posReady(it)) {                               // la eligió a mano: se calcula esa sola
+    $("#skyInfo").textContent = "Calculando la carta…";
+    try { const c = await compute.chart(partnerBody(it, readForm())), x = posEntry(c); if (x) { find.pos.set(it.id, { sig: trSig(it), csig: cfgSig(), ...x }); findSave(); } }
+    catch (err) { $("#skyInfo").textContent = `No se pudo calcular la carta de ${it.name}. ${err.message || ""}`; return; }
+  }
+  if (page === "home") paintSky();
+});
 
 /** La Luna pintada (cielo ilustrado) con la sombra de la fase de ahora. */
 const moonArtHTML = (now) => `<span class="pb-art moon-art"><img src="cielo/planetas/moon.webp" alt="" draggable="false">${moonShade(now.elong, moon.south)}</span>`;
 /** Dibuja el mapa (los signos, la Tierra y los planetas en su lugar) y la Luna en su cuadro. */
 function paintSky() {
-  const sky = $("#sky"), box = $("#skyMoon"), now = moon.now;
+  const sky = $("#sky"), box = $("#skyMoon"), now = moon.now, over = skyState.over = paintOver();
   const W = Math.round(sky.clientWidth) || 640;
   skyState.w = W;
   sky.innerHTML = skyShellHTML(W, curCfg?.sky === "art");
   if (now) {
-    box.innerHTML = `<button type="button" class="sky-moon-btn" id="moonBtn" aria-haspopup="dialog">${moonCornerHTML(now, moon.south)}</button>` +
-      `<a class="sky-moon-cal sky-cal" href="#luna">Calendario lunar <span aria-hidden="true">→</span></a>`;
-    if (curCfg?.sky === "art") box.querySelector(".sky-moon-ic").innerHTML = moonArtHTML(now);
+    box.innerHTML = `<button type="button" class="hm" id="moonBtn" aria-haspopup="dialog" title="Leer un poema para esta Luna"><span class="hm-ic">${curCfg?.sky === "art" ? moonArtHTML(now) : moonIcon(now.elong, moon.south)}</span>` +
+      `<span class="hm-t"><b>${esc(now.name)}</b><small>en ${SIGNS[now.sign]} · ${Math.round(now.illum * 100)} %</small></span></button>`;
   } else {
-    box.innerHTML = `<span class="mc-wait">Calculando el cielo…</span>`;
+    box.innerHTML = "";
   }
   // la Luna es un cuerpo más del cielo: se dibuja con su fase en su longitud (el servidor la manda aparte de los planetas)
   const bodies = now?.planets ? [{ id: "moon", lon: now.lon, sign: now.sign, deg: now.deg, min: now.min, retro: false }, ...now.planets] : [];
@@ -4146,7 +4221,7 @@ function paintSky() {
   skyState.layout = layoutSky(bodies, W);
   const art = curCfg?.sky === "art";
   const shade = art && now ? moonShade(now.elong, moon.south) || " " : "";
-  sky.insertAdjacentHTML("beforeend", skyState.layout.map((p) => planetHTML(p, p.id === skyState.sel, art ? shade : moonArt, art)).join(""));
+  sky.insertAdjacentHTML("beforeend", skyState.layout.map((p) => planetHTML(p, p.id === skyState.sel, art ? shade : moonArt, art)).join("") + (over ? natalRingHTML(over.lon, TRIP_PLANETS, W, skyState.sel, art) : ""));
   paintSkyInfo();
 }
 
@@ -4154,6 +4229,7 @@ function paintSky() {
 function paintSkyInfo() {
   const el = $("#skyInfo"), now = moon.now;
   if (now && !now.planets) el.textContent = "Para ver los planetas, cerrá la ventana de Carta natal y volvé a abrirla.";
+  else if (skyState.over && (!skyState.sel || skyState.sel.startsWith("n-"))) el.innerHTML = natalInfoHTML(skyState.sel, skyState.over, skyState.layout);
   else el.innerHTML = skyInfoHTML(skyState.sel, skyState.layout, now ? now.local.slice(11) : "");
 }
 
@@ -4212,7 +4288,7 @@ function openPoem() {
   $("#poemDlg").showModal();
   $("#poemDlg .pdl-body").scrollTop = 0;
 }
-$("#skyMoon").addEventListener("click", (e) => { if (e.target.closest(".sky-moon-btn")) openPoem(); });
+$("#skyMoon").addEventListener("click", (e) => { if (e.target.closest(".hm")) openPoem(); });
 $("#poemClose").addEventListener("click", () => $("#poemDlg").close());
 $("#poemCal").addEventListener("click", () => $("#poemDlg").close());          // el enlace sigue su camino al calendario
 $("#poemDlg").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // un toque en la cortina
@@ -4237,8 +4313,10 @@ function startHome() {
   if (!moon.now || Date.now() - moon.nowAt > 120000) loadMoon();
   clearInterval(moon.timer);
   moon.timer = setInterval(() => { if (!document.hidden) loadMoon(); }, 300000);
+  clearInterval(moon.clock);
+  moon.clock = setInterval(() => { if (!document.hidden) paintHomeHead(); }, 10000);
 }
-function stopHome() { clearInterval(moon.timer); homeSky.stopNow(); }
+function stopHome() { clearInterval(moon.timer); clearInterval(moon.clock); homeSky.stopNow(); }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && page === "home" && Date.now() - moon.nowAt > 120000) loadMoon();
 });
@@ -4260,7 +4338,7 @@ function byRecent(items) {
     || when(b).localeCompare(when(a)) || a.name.localeCompare(b.name, "es"));
 }
 const HOME_CARDS = 6;
-// Cartas fijadas en el inicio (el marcador al lado del nombre de la carta): van primero, en el orden en que se fijaron.
+// Las cartas favoritas (la estrella): tienen su solapa en el inicio, en el orden en que se marcaron.
 const PIN_KEY = "carta:pins";
 let pinIds = [];
 try { const r = JSON.parse(localStorage.getItem(PIN_KEY)); if (Array.isArray(r)) pinIds = r.filter((x) => typeof x === "string"); } catch {}
@@ -4278,7 +4356,7 @@ function paintPin() {
   if (b.hidden) return;
   const on = isPinned(id);
   b.setAttribute("aria-pressed", String(on));
-  const t = on ? "Quitar del inicio" : "Fijar en el inicio";
+  const t = on ? "Quitar de favoritas" : "Agregar a favoritas";
   b.setAttribute("aria-label", t); b.title = t;
 }
 $("#titlePin").addEventListener("click", () => { const id = saved.activeId; if (id) setPinned(id, !isPinned(id)); });
@@ -4370,13 +4448,61 @@ function homeWelcome() {
   joinUI({ input: $b("#hwCode"), count: $b("#hwCount"), note: $b("#hwNote"), go: $b("#hwGo"), paste: $b("#hwPaste") });
   return box;
 }
-/** Inicio: la última carta abierta, grande (con «Continuar con esta carta»), y debajo las últimas que abriste, con las
- *  fijadas primero. «+ Nueva carta» está arriba, al lado del título; «Ver todas» lleva a Mis cartas. */
+/** Inicio: la última carta abierta, grande, y «Mis cartas»: las recientes, las favoritas o las de un grupo, en renglones. */
+const TAB_KEY = "carta:hometab";
+let homeTab = "recent";                                  // "recent" | "fav" | "g:" + la clave del grupo
+try { homeTab = localStorage.getItem(TAB_KEY) || "recent"; } catch { /* las recientes */ }
+function paintHomeTabs(items) {
+  const box = $("#homeTabs"), groups = allGroups().filter((g) => items.some((it) => hasGroup(it.groups || [], g)));
+  const tabs = [["recent", "Recientes"], ["fav", "Favoritas"], ...groups.map((g) => ["g:" + gkey(g), g])];
+  if (!tabs.some(([k]) => k === homeTab)) homeTab = "recent";
+  const x = box.scrollLeft;
+  box.replaceChildren(...tabs.map(([k, t]) => {
+    const b = elx("button", { type: "button", textContent: t }, () => {
+      homeTab = k;
+      try { localStorage.setItem(TAB_KEY, k); } catch { /* idem */ }
+      paintHomeCards();
+      const on = box.querySelector("[aria-pressed=true]");
+      on?.focus({ preventScroll: true });
+      if (on) box.scrollTo({ left: on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2, behavior: "smooth" });
+    });
+    b.setAttribute("aria-pressed", String(k === homeTab));
+    return b;
+  }));
+  box.scrollLeft = x;
+  return groups.find((g) => "g:" + gkey(g) === homeTab) || "";
+}
+/** Un renglón de «Mis cartas»: el grupo, el nombre, los datos y el Sol, la Luna y el Ascendente; a la derecha la estrella y «⋮». */
+function homeRow(it) {
+  const row = elx("div", { className: "hr" });
+  row.dataset.id = it.id;
+  const open = elx("button", { type: "button", className: "hr-open", title: `Abrir la carta de ${it.name}` }, () => openSaved(it));
+  if (it.groups?.length) {
+    const g = elx("span", { className: "hr-g", textContent: it.groups.join(" · ") });
+    g.style.setProperty("--gh", groupHue(it.groups[0]));
+    open.append(g);
+  }
+  open.append(elx("b", { className: "hr-nm", textContent: it.name }),
+    elx("small", { className: "hr-sub", textContent: [dmyOf(it.date), it.notime ? "sin hora" : it.time || "", (it.place || "").split(",")[0]].filter(Boolean).join(" · ") }));
+  if (posReady(it)) { const t = elx("span", { className: "hr-trio" }); t.append(...trioPills(it, find.pos.get(it.id).lon)); open.append(t); }
+  const on = isPinned(it.id);
+  const star = elx("button", { type: "button", className: "hr-b hr-star", title: on ? "Quitar de favoritas" : "Agregar a favoritas" }, () => {
+    setPinned(it.id, !isPinned(it.id));
+    document.querySelector(`#homeChartBody [data-id="${CSS.escape(it.id)}"] .hr-star`)?.focus({ preventScroll: true });
+  });
+  star.innerHTML = MARK; star.setAttribute("aria-pressed", String(on)); star.setAttribute("aria-label", `${it.name}: favorita`);
+  const more = elx("button", { type: "button", className: "hr-b hr-more", title: "Más" });
+  more.innerHTML = DOTS;
+  more.setAttribute("aria-label", `Más opciones para ${it.name}`); more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false");
+  more.addEventListener("click", (e) => { e.stopPropagation(); cardMenu.open === more ? closeCardMenu(true) : openCardMenu(it, more, "home"); });
+  row.append(open, star, more);
+  return row;
+}
 function paintHomeCards() {
   const body = $("#homeChartBody"), lastBox = $("#homeLast");
   const items = saved.items;
   const v = readForm();
-  const pinned = pinIds.map((id) => saved.find(id)).filter(Boolean);
+  $("#homeTabs").hidden = !items.length;
   $("#homeAll").hidden = items.length <= 1;
   $("#homeAllN").textContent = `(${items.length})`;
   if (!items.length) {
@@ -4400,14 +4526,36 @@ function paintHomeCards() {
   const recent = byRecent(items);
   const last = (saved.activeId && saved.find(saved.activeId)) || recent[0];
   paintHomeLast(last);
-  const list = [...pinned, ...recent.filter((it) => !pinned.includes(it))].filter((it) => it !== last);
-  const nShow = Math.max(HOME_CARDS, pinned.filter((it) => it !== last).length);
-  const grid = elx("div", { className: "hc-cards home-cards" });
-  grid.append(...list.slice(0, nShow).map((it) => listItem(it, { where: "home" })));
-  if (!list.length) grid.append(elx("p", { className: "home-empty", textContent: "Acá van a aparecer las otras cartas que abras." }));
-  body.replaceChildren(grid);
+  const grp = paintHomeTabs(items);
+  const list = homeTab === "fav" ? pinIds.map((id) => saved.find(id)).filter(Boolean)          // las favoritas van todas
+    : grp ? recent.filter((it) => hasGroup(it.groups || [], grp)) : recent.filter((it) => it !== last);
+  if (homeTab !== "fav") list.length = Math.min(list.length, HOME_CARDS);
+  const total = grp ? items.filter((it) => hasGroup(it.groups || [], grp)).length : items.length;
+  $("#homeAll").firstChild.textContent = grp ? `Ver «${grp}» ` : "Ver todas ";
+  $("#homeAllN").textContent = `(${total})`;
+  $("#homeAll").onclick = () => { if (grp) { mc.group = gkey(grp); mc.page = 1; } else mc.group = ""; };      // Mis cartas abre con ese grupo
+  if (list.length) {
+    const grid = elx("div", { className: "home-rows" });
+    grid.append(...list.map(homeRow));
+    body.replaceChildren(grid);
+  } else {
+    body.replaceChildren(elx("p", { className: "home-empty", textContent: homeTab === "fav" ? "Todavía no hay favoritas. Tocá la estrella de una carta y queda acá." : "Acá van a aparecer las otras cartas que abras." }));
+  }
   // en la versión local las posiciones (para el Sol, la Luna y el Ascendente) se calculan solas
-  if (!isPublic() && !find.running && [last, ...list.slice(0, nShow)].some((it) => !posReady(it))) runFind(false);
+  if (!isPublic() && !find.running && [last, ...list].some((it) => !posReady(it))) runFind(false);
+  else if (!isPublic() && last && posReady(last) && !find.pos.get(last.id).all) miniAll(last);
+}
+/** Las posiciones guardadas antes de que existiera la rueda chica no tienen todos los aspectos: se pide esa carta una vez. */
+let miniAsk = "";
+async function miniAll(it) {
+  if (miniAsk === it.id) return;
+  miniAsk = it.id;
+  try {
+    const x = posEntry(await compute.chart(partnerBody(it, readForm())));
+    if (!x) return;
+    find.pos.set(it.id, { sig: trSig(it), csig: cfgSig(), ...x }); findSave();
+    if (page === "home") paintHomeCards();
+  } catch { /* queda con los que tiene */ }
 }
 /** El cuadro de la última carta abierta. */
 function paintHomeLast(it) {
@@ -4430,10 +4578,27 @@ function paintHomeLast(it) {
     trio.append(...trioPills(it, pos));
     parts.push(trio);
   }
-  const go_ = elx("button", { type: "button", className: "hl-go", id: "homeContinue" }, () => openSaved(it));
-  go_.innerHTML = `Continuar con esta carta <span aria-hidden="true">→</span>`;
-  parts.push(go_);
-  box.replaceChildren(...parts);
+  const go_ = elx("button", { type: "button", className: "primary-pill hl-go", id: "homeContinue" }, () => openSaved(it));
+  go_.innerHTML = `Abrir carta <span aria-hidden="true">→</span>`;
+  // atajos: la abren ya en tránsitos, en el cielo 3D o con las notas a la vista
+  const acts = elx("div", { className: "hl-acts" });
+  const cut = (label, path, then) => {
+    const b = elx("button", { type: "button", className: "hl-cut" }, async () => { await openSaved(it); if (page === "chart" && chart && saved.activeId === it.id) await then(); });
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><span>${label}</span>`;
+    return b;
+  };
+  acts.append(go_, cut("Tránsitos", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>`, () => setMode("transit")));
+  if (!it.notime) acts.append(cut("Cielo 3D", `<circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.2"/><path d="M12 3.5v17"/>`, () => openSky3d()));
+  acts.append(cut("Notas", `<path d="M6 3.5h9l3.5 3.5v13.5H6ZM9 11h6.5M9 15h5"/>`, async () => { await setMode("natal"); openNotesModal(); dockAuto = false; }));
+  const txt = elx("div", { className: "hl-txt" });
+  txt.append(...parts);
+  box.replaceChildren(txt);
+  if (pos) {
+    const w = elx("div", { className: "hl-wheel" });
+    w.innerHTML = miniWheel({ ...find.pos.get(it.id), cusps: it.notime ? null : find.pos.get(it.id).cusps }, TRIP_PLANETS, aspOff);
+    box.append(w);
+  }
+  box.append(acts);
   box.onclick = (e) => { if (!e.target.closest("button, a") && !getSelection()?.toString()) openSaved(it); };   // todo el cuadro abre la carta
 }
 $("#homePriv").addEventListener("click", () => openCfg("cfgDataG"));
@@ -4461,6 +4626,7 @@ try {
         e.csig = r.csig;
         e.house = Object.fromEntries(TRIP_PLANETS.map((b) => [b, r.house[b]]));
         e.asp = r.asp.filter((x) => Array.isArray(x) && TRIP_PLANETS.includes(x[0]) && TRIP_PLANETS.includes(x[1]) && HARD.includes(x[2]));
+        if (Array.isArray(r.all)) e.all = r.all.filter((x) => Array.isArray(x) && TRIP_PLANETS.includes(x[0]) && TRIP_PLANETS.includes(x[1]) && ASPECT[x[2]]);
         if (Array.isArray(r.cusps) && r.cusps.length === 12 && r.cusps.every(Number.isFinite)) e.cusps = r.cusps;   // (para buscar la cúspide)
         if (r.reach && typeof r.reach === "object") {         // «Entre casas»: [la casa que sigue, "pass" | "both"]
           e.reach = Object.fromEntries(Object.entries(r.reach).filter(([id, x]) => TRIP_PLANETS.includes(id) && Array.isArray(x) && x[0] >= 1 && x[0] <= 12 && (x[1] === "pass" || x[1] === "both")));
@@ -4503,7 +4669,8 @@ function posEntry(c) {
   const reach = Object.fromEntries((c.orbs_v === ORBS_VERSION ? c.house_reach || [] : [])
     .filter((r) => TRIP_PLANETS.includes(r.id)).map((r) => [r.id, [r.also, r.kind]]));
   const cusps = Array.isArray(c.houses?.cusps) && c.houses.cusps.length === 12 ? c.houses.cusps.map((x) => Math.round(x * 1e4) / 1e4) : null;
-  return { lon, house, asp, reach, ...(cusps ? { cusps } : {}) };
+  const all = (c.aspects || []).filter((x) => TRIP_PLANETS.includes(x.a) && TRIP_PLANETS.includes(x.b)).map((x) => [x.a, x.b, x.type, Math.round(x.orb * 10) / 10]);   // (para la rueda chica del inicio)
+  return { lon, house, asp, all, reach, ...(cusps ? { cusps } : {}) };
 }
 /** Al abrir (o crear) una carta guardada ya está calculada: sus posiciones quedan para la tarjeta y para buscar, sin
  *  otro pedido al servidor. (En la versión pública, antes solo se calculaban con el botón de Mis cartas.) */
@@ -4656,19 +4823,19 @@ function posHits(it) {
   }
   return hits;
 }
-// En Mis cartas y en el inicio cada tarjeta lleva «Editar» (el lápiz) y «⋮», un menú con «Fijar en el inicio» y
-// «Eliminar» (este, con dos toques: el primero pide confirmar). Las fijadas muestran el marcador.
+// En Mis cartas y en el inicio cada tarjeta lleva «Editar» (el lápiz) y «⋮», un menú con «Agregar a favoritas» y
+// «Eliminar» (este, con dos toques: el primero pide confirmar). Las favoritas muestran la estrella.
 const PENCIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="ic-pencil"><path d="M4.5 19.5 5.4 15 15.8 4.6a1.8 1.8 0 0 1 2.6 0l1 1a1.8 1.8 0 0 1 0 2.6L9 18.6l-4.5.9Z"/><path d="m14 6.4 3.6 3.6"/></g><g class="ic-quill"><path d="M19.6 4.4a5.6 5.6 0 0 0-7.9 0L6.4 9.7a1.6 1.6 0 0 0-.5 1.2v7.2h7.2a1.6 1.6 0 0 0 1.2-.5l5.3-5.3a5.6 5.6 0 0 0 0-7.9Z"/><path d="M16 8 3 21"/><path d="M17.2 14.3H10"/></g></svg>`;
 const TRASH = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 10.5v6M14 10.5v6"/></svg>`;
 const DOTS = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>`;
-const MARK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h11v15.5L12 16l-5.5 4Z"/></svg>`;
+const MARK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/></svg>`;
 function listItem(it, { hits = [], cur = false, where = "mc" } = {}) {
   const wrap = elx("div", { className: "hc-item" });
   wrap.dataset.id = it.id;
   const acts = elx("div", { className: "hc-acts" });
   if (isPinned(it.id)) {
-    const pin = elx("span", { className: "hc-pin", title: "Fijada en el inicio" });
-    pin.innerHTML = `${MARK}<span class="sr">(fijada en el inicio)</span>`;
+    const pin = elx("span", { className: "hc-pin", title: "Favorita" });
+    pin.innerHTML = `${MARK}<span class="sr">(favorita)</span>`;
     acts.append(pin);
   }
   const ed = elx("button", { type: "button", className: "hc-act", title: "Editar los datos" }, () => openForm("edit", it));
@@ -4710,6 +4877,9 @@ function openCardMenu(it, btn, where) {
 }
 function paintCardMenu() {
   const { it, arm } = cardMenu;
+  const ed = elx("button", { type: "button", className: "cmenu-i" }, () => { closeCardMenu(false); openForm("edit", it); });
+  ed.setAttribute("role", "menuitem");
+  ed.innerHTML = `${PENCIL}<span>Editar</span>`;
   const pinned = isPinned(it.id);
   const pin = elx("button", { type: "button", className: "cmenu-i" }, () => {
     setPinned(it.id, !pinned);
@@ -4717,7 +4887,7 @@ function paintCardMenu() {
     if (page === "charts") renderMyCharts();
   });
   pin.setAttribute("role", "menuitem");
-  pin.innerHTML = `${MARK}<span>${pinned ? "Quitar del inicio" : "Fijar en el inicio"}</span>`;
+  pin.innerHTML = `${MARK}<span>${pinned ? "Quitar de favoritas" : "Agregar a favoritas"}</span>`;
   const del = elx("button", { type: "button", className: "cmenu-i cmenu-del" });
   del.setAttribute("role", "menuitem");
   del.innerHTML = `${TRASH}<span>${arm ? "¿Eliminar? Tocá de nuevo" : "Eliminar"}</span>`;
@@ -4740,7 +4910,7 @@ function paintCardMenu() {
       if (page === "charts") $("#mcCount").textContent = `No se pudo eliminar: ${err.message}`;
     }
   });
-  cardMenu.el.replaceChildren(pin, del);
+  cardMenu.el.replaceChildren(...(cardMenu.where === "home" ? [ed] : []), pin, del);
 }
 function placeCardMenu() {
   const m = cardMenu.el, b = cardMenu.open;

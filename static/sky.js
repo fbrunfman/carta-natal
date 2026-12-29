@@ -2,7 +2,8 @@
 // (Aries a la derecha y los signos van en contra de las agujas del reloj, como la eclíptica vista desde el norte) y el
 // Sol y los planetas en su longitud real. Sin DOM: las funciones reciben lo que calculó el servidor (/api/moon →
 // planets) y el ancho del mapa en píxeles, y devuelven posiciones o HTML; así también se pueden probar en node.
-import { BODY, SIGNS, ELEMENT, badge, signHTML } from "./astro-data.js";
+import { BODY, SIGNS, ELEMENT, badge, signHTML, split } from "./astro-data.js";
+import { spreadRing } from "./layout.js";
 
 const clamp = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
 const RAD = Math.PI / 180;
@@ -218,4 +219,31 @@ export function skyInfoHTML(selected, planets, hour) {
   }
   return `Así está el cielo${hour ? ` a las ${hour}` : " ahora"}, visto desde la Tierra. Tocá un planeta para ver dónde está` +
     `<span class="sky-info-desk interp"> (o la Luna, para leer un poema)</span>.`;
+}
+
+/** Los planetas de una carta superpuesta: en el borde del mapa, afuera de los de hoy. `lon`: longitud de cada uno. */
+export function natalRingHTML(lon, ids, W, selected = null, art = false) {
+  const d = clamp(18, 0.036 * W, 25), r = art ? 46.6 : R, at = spreadRing(ids.map((id) => ({ id, lon: lon[id] })), ((d + 3) / (2 * Math.PI * r * W / 100)) * 360);
+  return ids.map((id) => {
+    const a = at[id] * RAD, s = split(lon[id]);
+    return `<button type="button" class="sky-pl sky-natal" data-id="n-${id}" style="left:${f(50 + r * Math.cos(a))}%;top:${f(50 - r * Math.sin(a))}%;--sd:${f(d)}px" aria-pressed="${selected === "n-" + id}"` +
+      ` aria-label="${BODY[id].name} natal, ${s.deg}°${pad(s.min)}′ de ${SIGNS[s.sign]}">${badge(id)}</button>`;
+  }).join("");
+}
+const TOUCH = [[0, "en conjunción con"], [60, "en sextil con"], [90, "en cuadratura con"], [120, "en trígono con"], [180, "en oposición con"]];
+/** La línea de abajo con una carta superpuesta: el planeta natal que se tocó y quién lo toca hoy o, sin elegir, los contactos más exactos. */
+export function natalInfoHTML(selected, over, today) {
+  const only = selected?.slice(2), hits = [];
+  for (const p of today) for (const [id, lon] of Object.entries(over.lon)) {
+    if (id === "asc" || id === "mc" || (only && id !== only)) continue;
+    const gap = Math.abs(((p.lon - lon + 540) % 360 + 360) % 360 - 180);
+    for (const [ang, w] of TOUCH) { const o = Math.abs(gap - ang); if (o <= (only ? 3 : 1)) hits.push([o, `${BODY[p.id].name} ${only ? w.replace(/ con$/, "") : `${w} ${BODY[id].name} natal`} (${Math.floor(o)}°${pad(Math.floor((o % 1) * 60))}′)`]); }
+  }
+  const list = hits.sort((a, b) => a[0] - b[0]).slice(0, 3).map((h) => h[1]).join(" · ");
+  if (only) {
+    const s = split(over.lon[only]);
+    return `<span class="sky-info-pl">${badge(only, "s")}<strong>${BODY[only].name} natal</strong><span>${s.deg}°${pad(s.min)}′ de <span class="g">${signHTML(s.sign)}</span>${SIGNS[s.sign]}</span></span>` +
+      `<span class="sky-info-hit">${list ? "Hoy: " + list : "Hoy ningún planeta le hace un aspecto exacto."}</span>`;
+  }
+  return list ? `<b>Lo más exacto hoy:</b> ${list}` : "Hoy no hay contactos de menos de 1° entre el cielo y esta carta.";
 }

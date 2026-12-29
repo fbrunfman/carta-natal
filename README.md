@@ -94,10 +94,9 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     estás, con la hora que corre sola, qué se ve a simple vista y a qué hora sale lo demás, y un enlace a la página Cielo 3D. Se arrastra para mirar alrededor (en el celular, de costado:
     hacia arriba y abajo se mueve la página), y la hora se puede adelantar o atrasar. Pide la ubicación al entrar (queda en el
     navegador, `carta:here`); si ya la tiene, solo la actualiza cuando el permiso está dado. Sin permiso, usa el lugar de la última carta.
-    En la compu, **dos columnas**: a la izquierda **«Cielo de hoy»** (el mapa es **redondo**) y debajo **la Luna** en su
-    cuadro; a la derecha **«Última carta abierta»** (grande, con Sol, Luna y Asc y **«Continuar con esta carta →»**; todo
-    el cuadro la abre) y **«Últimas cartas»** en dos columnas. En el celular y el iPad vertical, una columna: la última
-    abierta, las últimas cartas (en el celular, **una fila que se desliza** con la que sigue asomando), el cielo y la Luna.
+    En la compu, **dos columnas**: a la izquierda **«Cielo de hoy»** (el mapa es **redondo**) y debajo
+    **«Eventos de hoy»**; a la derecha **«Última carta abierta»** (todo el cuadro la abre) y **«Mis cartas»**, en renglones a dos columnas. En el celular y el iPad vertical, una columna: la última
+    abierta, Mis cartas, el cielo y los eventos de hoy.
     **Cielo ilustrado** (Configuración → Apariencia → «Cielo de hoy: Simple / Ilustrado»; viaja con la sincronización): el
     cuadro pasa a pergamino (con su propia paleta, igual en claro y en oscuro), con el título en Uncial Antiqua y los
     textos en IM Fell English (incluidas en `static/fonts`, OFL); cada signo lleva **su ilustración** (`static/cielo/aries.webp` …
@@ -111,21 +110,28 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     la Luna y los planetas en la longitud que tienen ahora (la «R» marca a los retrógrados). La Luna se dibuja con su fase.
     Tocar un planeta dice en qué grado y signo está. Cuando dos están juntos se separan hacia adentro o hacia afuera sin
     cambiar el ángulo (y si en un grupo muy apretado no hay lugar, los círculos se achican un poco); el nombre va del lado
-    donde hay lugar (y dentro del círculo). **La Luna** tiene su cuadro con lo de ahora: el dibujo de la fase, signo y
-    grado, fase y porcentaje iluminado, y «Calendario lunar →». **Al tocar la Luna —la de la tarjeta o la del mapa— se abre el poema**: un
+    donde hay lugar (y dentro del círculo). **La Luna de hoy** está en el medio del encabezado (el dibujo de la fase,
+    su nombre, el signo y el porcentaje iluminado). **Al tocar la Luna —la del encabezado o la del mapa— se abre el poema** (y desde ahí el calendario lunar): un
     cuadro con **un poema para la Luna en ese signo**, con el nombre del autor y la obra, entero, más desde cuándo está en
     el signo, cuándo pasa al siguiente (y en cuánto) y la próxima fase. Sale uno al azar entre los de ese signo (cada vez que
     se entra al inicio sale otro, sin repetir el anterior; las actualizaciones no lo cambian); la barra de la izquierda lleva
     el color del elemento del signo; con las lecturas apagadas (hoy) el poema no se muestra. Se actualiza solo cada 5 minutos y al volver a la
     pestaña. Los poemas están en `static/poems.js` (uno por objeto, por signo; un poema sin `autor` no sale).
-    **«Última carta abierta»** es la que tenés abierta (o la última que abriste); **«Últimas cartas»**: las **6 que
-    siguen** (las que nunca abriste van después, las más nuevas primero; se recuerda en este navegador, `carta:recent`), como
-    tarjetas con la fecha, la hora y la ciudad, y el **Sol, la Luna y el Ascendente**. **Las cartas fijadas van primero**
-    (con el marcador; si fijás más de 6, se ven todas): se fijan con el **marcador** al lado del nombre de la carta, que se
-    vuelve a tocar para soltarla (`carta:pins`, en este navegador). El Sol, la Luna y el Ascendente aparecen cuando ya se conocen sus posiciones
-    (en la versión local se calculan solas; en la pública, apenas se abre o se crea la carta —ya está calculada, no hace
-    otro pedido— o después de calcularlas en Mis cartas). Tocar una la abre; cada una tiene **editar** (lápiz) y **«⋮»**
-    (Fijar en el inicio / Eliminar), igual que en Mis cartas; **«Ver todas (N) ›»** lleva a **Mis cartas**. Sin cartas:
+    **El encabezado** es la fecha, y abajo el lugar, la hora y la estación (sale del Sol y del hemisferio; en el trópico no se dice).
+    **«Eventos de hoy»** (`static/hoy.js`): la hora de los aspectos que se hacen exactos (conjunción, sextil, cuadratura, trígono y
+    oposición), las fases principales, los cambios de signo, los planetas que empiezan a retroceder o vuelven a avanzar, la salida y la puesta del Sol y de la Luna, y la
+    salida de Venus, Marte, Júpiter y Saturno cuando es de noche. Lo que ya pasó va atenuado y lo próximo, resaltado. Se piden
+    tres cielos (0, 12 y 24 h) en Greenwich y se interpolan en el navegador: el lugar no se manda.
+    **Superponer una carta** (solo en «Mapa»): los planetas natales de la carta elegida van en el borde, con un aro, afuera de los de hoy;
+    abajo dice los contactos más exactos (menos de 1°) y, al tocar uno natal, quién lo toca hoy (menos de 3°). Se recuerda (`carta:homeover`).
+    **El horizonte** tiene una silueta de árboles y casas (`static/silueta.js`), de adorno: no es ningún lugar y gira con la vista.
+    **«Última carta abierta»** es la que tenés abierta (o la última que abriste), con su rueda en chico (`static/mini.js`, con el
+    Ascendente a la izquierda), «Abrir carta» y atajos a **Tránsitos**, **Cielo 3D** y **Notas**. **«Mis cartas»**: solapas
+    **Recientes** (las 6 que siguen; `carta:recent`), **Favoritas** (todas) y una por cada grupo con cartas; se recuerda la elegida
+    (`carta:hometab`). Cada renglón lleva el grupo en su color, los datos, el **Sol, la Luna y el Ascendente**, la **estrella** de
+    favorita (`carta:pins`; también al lado del nombre de la carta) y **«⋮»** (Editar / Favoritas / Eliminar). El Sol, la Luna, el
+    Ascendente y la rueda aparecen cuando ya se conocen sus posiciones (en la versión local se calculan solas; en la pública, apenas
+    se abre o se crea la carta, o después de calcularlas en Mis cartas). **«Ver todas (N) →»** lleva a **Mis cartas** (en la solapa de un grupo, con ese grupo elegido). Sin cartas:
     «Crear mi primera carta» (o la bienvenida con la sincronización). Al pie, en una línea, dónde se
     guardan las cartas y «Privacidad y copias» (abre la Configuración en *Datos*). No se abre ninguna carta hasta entrar
     a **Carta**. (Los «Tránsitos destacados de hoy» y «Buscar por posición» ya no están en el inicio.)
@@ -142,8 +148,8 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     alfabético; el filtro muestra el mismo color en un puntito), **el grupo como antetítulo** («MÚSICO», en su color)
     arriba del nombre, la fecha, y debajo de una raya **☉ ♓ Piscis · ☾ ♋ Cáncer · Asc ♍ Virgo**
     (en la versión local se calculan solas); en pergamino, solo las esquinas chicas (el adorno de arriba queda para los
-    cuadros grandes). El lápiz para **editar** y **«⋮»** (más grandes, con fondo) con **«Fijar en el inicio»** (o
-    «Quitar del inicio»; las fijadas muestran el marcador) y **«Eliminar»** (dos toques). Se buscan:
+    cuadros grandes). El lápiz para **editar** y **«⋮»** (más grandes, con fondo) con **«Agregar a favoritas»** (o
+    «Quitar de favoritas»; las favoritas muestran la estrella) y **«Eliminar»** (dos toques). Se buscan:
     - **por nombre** (sin importar mayúsculas ni tildes: «agata» encuentra «Ágata»);
     - **por grupo**: una fila con los grupos (con cuántas cartas tiene cada uno) y «Sin grupo»; aparece cuando alguna
       carta tiene grupo. Al final, **«Editar»** para quitar grupos. Ver «Grupos», abajo;

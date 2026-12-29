@@ -7,6 +7,7 @@
 // horizonte, así el horizonte queda recto).
 // El cálculo es del motor (astro.py). Acá solo se anima entre un cálculo y el siguiente: del Medio Cielo sale la hora sidérea, que
 // avanza con el reloj, y de ella y la latitud salen los ángulos. Al soltar la hora se piden las posiciones exactas.
+import { skyline, STEP as SKYLINE } from "./silueta.js";
 import { SIGNS, ELEMENT, BODY, split, fmtPos, signHTML, esc } from "./astro-data.js";
 import { BODY_SVG, SIGN_SVG } from "./glyphs.js";
 import { spreadRing } from "./layout.js";
@@ -484,7 +485,6 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     for (let i = 1; i < SKY.length; i++) if (h <= SKY[i][0]) { const a = SKY[i - 1], b = SKY[i], u = (h - a[0]) / (b[0] - a[0]); return [mix(a[1], b[1], u), mix(a[2], b[2], u)]; }
     return SKY.at(-1).slice(1);
   }
-  const hills = (a) => 0.9 + 0.45 * sin(a * 7 + 40) + 0.35 * sin(a * 13 + 110) + 0.2 * sin(a * 29);      // perfil del suelo, en grados (de adorno)
   /** Escala (píxeles por unidad) y altura del horizonte en la pantalla. */
   const fieldOf = (P) => (P.VW > P.VH * 1.15 ? 108 : 84);  // cuántos grados entran de costado a costado, sin zoom
   const maxOf = (P) => (P.VW < 600 ? FIELD_MAX_PHONE : FIELD_MAX);
@@ -523,9 +523,14 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     // suelo
     const ground = mix(low, [9, 15, 22], 0.84), gg = g.createLinearGradient(0, y0, 0, y0 + 0.6 * s);
     gg.addColorStop(0, css3(ground)); gg.addColorStop(1, css3(mix(ground, [4, 8, 13], 0.7)));
-    g.globalAlpha = 1; g.fillStyle = gg; g.beginPath(); g.moveTo(-10, VH + 10);
-    for (let x = -10; x <= VW + 10; x += 5) { const az = look.az + 2 * Math.atan((x - cx) / s / 2) / D; g.lineTo(x, y0 - hills(norm(az)) * deg); }
-    g.lineTo(VW + 10, VH + 10); g.closePath(); g.fill();
+    // en dos capas (silueta.js): lejos, casi del color del cielo; cerca, el suelo. Van por acimut: giran con la vista
+    const [far, near] = skyline(), dx = Math.max(1, VW / 900);
+    g.globalAlpha = 1;
+    for (const [h, fill] of [[far, css3(mix(low, [9, 15, 22], 0.6))], [near, gg]]) {
+      g.fillStyle = fill; g.beginPath(); g.moveTo(-10, VH + 10);
+      for (let x = -10; x <= VW + 10; x += dx) { const a = norm(look.az + 2 * Math.atan((x - cx) / s / 2) / D) / SKYLINE, i = Math.floor(a), u = a - i, n = h.length; g.lineTo(x, y0 - (h[i % n] * (1 - u) + h[(i + 1) % n] * u) * deg); }
+      g.lineTo(VW + 10, VH + 10); g.closePath(); g.fill();
+    }
 
     const curve = (fn, N, color, w, al, dash) => {        // una línea del cielo: lo de abajo del horizonte, punteado
       const up = new Path2D(), dn = new Path2D(); let was = 0, prev = null;
@@ -690,7 +695,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     navigator.geolocation.getCurrentPosition((p) => {
       const c = { lat: Math.round(p.coords.latitude * 100) / 100, lon: Math.round(p.coords.longitude * 100) / 100 };
       const from = spotNow(), moved = Math.abs(c.lat - from.lat) > 0.05 || Math.abs(c.lon - from.lon) > 0.05;
-      here = c; try { localStorage.setItem(HERE, JSON.stringify(c)); } catch { /* sin lugar: se vuelve a pedir */ }
+      here = c; try { localStorage.setItem(HERE, JSON.stringify(c)); } catch { /* sin lugar: se vuelve a pedir */ } dispatchEvent(new CustomEvent("carta:here"));
       if (!open || epoch !== "now") return;
       placeText("Tu ubicación queda en este navegador.", "Actualizar");
       base.armc = norm(base.armc - geoLon + c.lon); geoLon = c.lon; home = lat = c.lat;
