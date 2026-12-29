@@ -66,8 +66,10 @@ const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
  *        onToggle(abierto)
  */
 /* `home`: la misma vista «Horizonte» en el cuadro «Cielo de hoy» de Inicio: siempre «Ahora», sin esfera, capas ni guías, y sin
-   necesitar una carta abierta (get() da el lugar de reserva en chart.input). Se maneja con startNow() y stopNow(). */
-export function createSky3d(box, hooks, { home: mini = false } = {}) {
+   necesitar una carta abierta (get() da el lugar de reserva en chart.input). Se maneja con startNow() y stopNow().
+   `solo`: la página «Cielo 3D»: todas las herramientas, arranca en «Ahora» y puede cargar cualquier carta (hooks.pick(botón) abre la lista;
+   al elegir una, loadChart(); hooks.openChart() la abre como carta). get() trae además `loaded` y `name`. */
+export function createSky3d(box, hooks, { home: mini = false, solo = false } = {}) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   const on = Object.fromEntries(LAYERS.map((k) => [k, (mini ? k === "meridian" ? false : undefined : saved.layers?.[k]) ?? ["ecliptic", "horizon", "meridian", "planets"].includes(k)]));
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -120,10 +122,11 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
       </div>
       <button type="button" class="s3-chart">Ver carta natal <span aria-hidden="true">→</span></button>
     </aside>`;
-  box.innerHTML = mini ? html.replace(/ (id|for|aria-controls|aria-labelledby)="s3/g, ' $1="h3') : html;         // (sin repetir los id de la otra)
+  const PX = mini ? "h3" : solo ? "p3" : "s3";           // (cada una con sus id)
+  box.innerHTML = html.replace(/ (id|for|aria-controls|aria-labelledby)="s3/g, ` $1="${PX}`);
   // vista: 0 = la esfera desde afuera … 1 = desde el lugar; `look`: hacia dónde se mira, cuánto se levanta la vista y el zoom
   let view = "sphere", dive = 0, look = { az: 90, up: 0, zoom: 1 }, lookTo = null, guide = -1, guideT = 0, guideRun = 0, guideId = "asc", track = null, hadHouses = false;
-  const q = (s) => box.querySelector(mini ? s.replaceAll("#s3", "#h3") : s), qa = (s) => [...box.querySelectorAll(s)];
+  const q = (s) => box.querySelector(s.replaceAll("#s3", `#${PX}`)), qa = (s) => [...box.querySelectorAll(s)];
   const cv = q(".s3-cv"), g = cv.getContext("2d"), timeIn = q(".s3-time"), latIn = q("#s3lat");
   const IC_PLAY = ic('<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>'), IC_BACK = ic('<path d="M16 5.5v13L5.5 12Z" fill="currentColor"/>'), IC_PAUSE = ic('<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>');
 
@@ -691,6 +694,7 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
       if (!open || epoch !== "now") return;
       placeText("Tu ubicación queda en este navegador.", "Actualizar");
       base.armc = norm(base.armc - geoLon + c.lon); geoLon = c.lon; home = lat = c.lat;
+      if (solo) quick("Tu lugar");
       if (moved) aimNow();
       paint(); need();
     }, (e) => { if (open && epoch === "now") placeText(e.code === 1 ? `Sin permiso para usar la ubicación. ${here ? "Se usa la última que diste." : `Se muestra el cielo de ${city}.`} Podés darlo en los permisos del sitio.` : `No se pudo obtener la ubicación. ${here ? other : `Se muestra el cielo de ${city}.`}`, "Volver a intentar"); },
@@ -708,8 +712,13 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
   /** Inicio: prende el cielo de ahora en su cuadro (o lo retoma donde estaba). */
   async function startNow() {
     if (open) return;
-    open = true; live = true; spot = null; view = "horizon"; dive = 1; m = 0; veil = 1; play = 0; epoch = "now"; const was = here; readHere();
+    open = true; spot = null; m = 0; veil = 1; play = 0;
+    if (solo) { fingers.clear(); if (!land) loadLand().then(() => { land = true; need(); }).catch(() => {}); }
+    if (solo && base && epoch === "birth") { colors(); paintPlay(); paint(); need(); return; }        // quedó una carta cargada
+    if (mini || !base) { view = "horizon"; dive = 1; }
+    live = true; epoch = "now"; const was = here; readHere();
     paintView(); paintPlay(); colors();
+    if (solo) { paintLayers(); paintFollow(); paintEpoch(); }
     const my = ++nowRun, when = wallOf(new Date());
     if (!base || Math.abs(sinceBase()) > 30) {
       let c;
@@ -719,12 +728,12 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
     } else base.armc = norm(base.armc - geoLon + spotNow().lon);
     const first = !box.classList.contains("s3-on"), s2 = spotNow();
     geoLon = s2.lon; home = lat = s2.lat; latTo = null; t = sinceBase();
-    box.classList.add("s3-on"); box.classList.remove("s3-failed"); q("#s3-ver").hidden = false;
+    box.classList.add("s3-on"); box.classList.remove("s3-failed"); if (solo) { quick(here ? "Tu lugar" : (hooks.get().place || "Tu lugar").split(",")[0]); if (first) selectTab(q("#s3tab-ver")); } else q("#s3-ver").hidden = false;
     paintSel(); paint();
     if (first || was !== here) { aimNow(); if (lookTo) { look = { ...look, ...lookTo }; lookTo = null; } }
     need(); askQuietly();
   }
-  function stopNow() { if (!open) return; open = false; nowRun++; play = 0; lookTo = null; sel = null; clearTimeout(settle); seq++; cancelAnimationFrame(raf); raf = 0; }
+  function stopNow() { if (!open) return; if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); } open = false; if (dive > 0 && dive < 1) dive = view === "horizon" ? 1 : 0; nowRun++; play = 0; lookTo = null; sel = null; clearTimeout(settle); seq++; cancelAnimationFrame(raf); raf = 0; }
   function aimNow() {
     if (view !== "horizon") return;
     const k = sky(), w = whatsUp(k.bodies, { armc: k.armc, lat, eps });
@@ -745,7 +754,7 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
     try { c = await hooks.fetchUTC(dateOf(when)); } catch { placeText("No se pudo calcular el cielo de ahora. Fijate si la app sigue conectada."); return; }
     if (my !== nowRun || !open || busy) return;
     clearTimeout(settle); seq++;
-    const s2 = spotNow(); epoch = "now"; live = true; sel = null; home = lat = s2.lat; geoLon = s2.lon; latTo = null;
+    const s2 = spotNow(); epoch = "now"; live = true; sel = null; home = lat = s2.lat; geoLon = s2.lon; latTo = null; if (solo) quick(here ? "Tu lugar" : (hooks.get().place || "Tu lugar").split(",")[0]);
     setBase(c, when); t = sinceBase();
     paintSel(); paintEpoch(); selectTab(q("#s3tab-ver")); paint(); need(); askPlace();
     if (view !== "horizon") await setView("horizon");
@@ -756,10 +765,11 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
   function paintEpoch() {
     const now = epoch === "now";
     qa("[data-epoch]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.epoch === epoch)));
-    q("#s3tab-ver").hidden = !now; q("#s3tab-guia").hidden = now; q(".s3-lat").classList.toggle("s3-off", now);
+    q("#s3tab-ver").hidden = !now; q("#s3tab-guia").hidden = now && !solo; q(".s3-lat").classList.toggle("s3-off", now && !solo);
+    if (solo) { const h = hooks.get(); q("[data-epoch=birth]").textContent = `${h.loaded ? h.name || "Carta" : "Cargar una carta"} ▾`; q(".s3-chart").hidden = now; setText(q(".s3-explore"), "Estás explorando otra latitud: este cielo no es el de ese lugar."); }
     if (!now) q(".s3-loc").hidden = true;
   }
-  setInterval(() => { if (open && epoch === "now" && live && !play && !busy && !document.hidden) { t = sinceBase(); need(); if (Math.abs(t) > 30) settleSoon(); } }, 10000);
+  setInterval(() => { if (open && base && epoch === "now" && live && !play && !busy && guide < 0 && !document.hidden) { t = sinceBase(); need(); if (Math.abs(t) > 30) settleSoon(); } }, 10000);
 
   // ---------- guía: ¿qué es el Ascendente? ----------
   const GUIDES = {
@@ -787,8 +797,8 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
     if (id === "houses") { on.houses = true; paintLayers(); if (Math.abs(lat) > 60 && Math.abs(home) <= 60) lat = home; }
     paintSel();
     qa("[data-guide]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.guide === id)));
-    setText(q(".s3-count"), `Paso ${n + 1} de ${steps.length}`); setText(q("#s3-guia h4"), steps[n][0]); setText(q(".s3-gtext"), steps[n][1]); setText(q(".s3-gfact"), "");
-    const [prev, next] = qa("[data-g]"); prev.hidden = n === 0; setText(next, n === steps.length - 1 ? "Ver carta natal" : "Siguiente");
+    setText(q(".s3-count"), `Paso ${n + 1} de ${steps.length}`); setText(q("#s3-guia h4"), steps[n][0]); setText(q(".s3-gtext"), epoch === "now" ? steps[n][1].replace("en el lugar de nacimiento", "en tu lugar") : steps[n][1]); setText(q(".s3-gfact"), "");
+    const [prev, next] = qa("[data-g]"); prev.hidden = n === 0; setText(next, n === steps.length - 1 ? solo ? "Listo" : "Ver carta natal" : "Siguiente");
     if (view !== GUIDE_VIEW[id][n]) await setView(GUIDE_VIEW[id][n], true);
     if (my !== guideRun || !open) return;
     fact(); need();
@@ -877,15 +887,15 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
   const select = (id) => { sel = sel === id ? null : id; if (sel && view === "horizon") lookAtPoint(sel); if (sel in on && !on[sel]) { on[sel] = true; paintLayers(); } paintSel(); need(); };
   function selectTab(b) {
     for (const x of qa("[role=tab]")) { const a = x === b; x.setAttribute("aria-selected", String(a)); x.tabIndex = a ? 0 : -1; q(`#${x.getAttribute("aria-controls")}`).hidden = !a; }
-    const g2 = b.id === "s3tab-guia"; q(".s3-info").hidden = q(".s3-lat").hidden = q(".s3-asc").hidden = g2 || b.id === "s3tab-ver"; if (b.id === "s3tab-ver") paintSee();
+    const g2 = b === q("#s3tab-guia"), ver = b === q("#s3tab-ver"); q(".s3-info").hidden = q(".s3-lat").hidden = q(".s3-asc").hidden = g2 || ver; if (ver) paintSee();
     if (g2) { if (guide < 0) startGuide("asc", 0); } else endGuide();
   }
 
   // ---------- el tiempo ----------
-  function need() { dirty = true; if (!raf && open) { last = 0; raf = requestAnimationFrame(frame); } }
+  function need() { dirty = true; if (!raf && open && base) { last = 0; raf = requestAnimationFrame(frame); } }
   function frame(now) {
     raf = 0;
-    if (!open) return;
+    if (!open || !base) return;                          // (en Inicio y en la página, hasta que llega el primer cálculo)
     const dt = last ? Math.min(100, now - last) / 1000 : 0; last = now;
     if (play) { t += play * dt * +q(".s3-speed").value; dirty = true; }
     if (latTo !== null) {
@@ -931,7 +941,9 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
     seq++; clearTimeout(settle); nowRun++; epoch = "birth"; live = false; paintEpoch();
     home = lat = h.chart.input.lat; geoLon = h.chart.input.lon; latTo = null; t = 0;
     setBase(h.chart, h.at); colors();
-    const city = (h.place || "").split(",")[0] || "Nacimiento";
+    quick((h.place || "").split(",")[0] || "Nacimiento");
+  }
+  function quick(city) {
     q(".s3-quick").innerHTML = [[city, home], ["Ecuador", 0], ["Londres", 51.5], ["Círculo polar", 66.6]].filter(([, v], i) => !i || Math.abs(v - home) > 0.6)
       .map(([n, v]) => `<button type="button" data-lat="${v}">${esc(n)}</button>`).join("");
   }
@@ -951,6 +963,7 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
   /** «Ver carta natal»: vuelve a la latitud de la carta, deja la hora elegida y la esfera se convierte en la rueda. */
   async function toChart() {
     if (!open || busy) return;
+    if (solo) { hooks.openChart(); return; }
     if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); }
     busy = true; play = 0; paintPlay(); clearTimeout(settle); seq++; sel = null; latTo = lookTo = null; paintSel();
     try {
@@ -988,7 +1001,7 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
   q(".s3-follow").addEventListener("click", () => { followOn = !followOn; tilt = { x: 0, y: 0 }; paintFollow(); remember(); need(); });
   qa("[data-sel]").forEach((b) => b.addEventListener("click", () => select(b.dataset.sel)));
   qa("[role=tab]").forEach((b, i, l) => { b.addEventListener("click", () => selectTab(b)); b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { l = qa("[role=tab]:not([hidden])"); i = l.indexOf(b); const n = l[(i + (e.key === "ArrowRight" ? 1 : l.length - 1)) % l.length]; selectTab(n); n.focus(); } }); });
-  document.addEventListener("keydown", (e) => { if (!mini && e.key === "Escape" && open && !busy && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.querySelector("#cfgPanel")?.hidden !== false) { e.preventDefault(); toChart(); } });
+  document.addEventListener("keydown", (e) => { if (!mini && !solo && e.key === "Escape" && open && !busy && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.querySelector("#cfgPanel")?.hidden !== false) { e.preventDefault(); toChart(); } });
   // girar: arrastrar; un toque sin arrastrar elige lo que haya debajo
   const fingers = new Map(); let pinch = 0;               // dos dedos: zoom
   const spread = () => { const [a, b] = [...fingers.values()]; return b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0; };
@@ -1037,8 +1050,8 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
   qa("[data-zoom]").forEach((b) => b.addEventListener("click", () => zoomStep(b.dataset.zoom === "1" ? 1.4 : 1 / 1.4)));
   qa("[data-view]").forEach((b) => b.addEventListener("click", () => { if (guide >= 0 && b.dataset.view !== view) selectTab(q("#s3tab-capas")); setView(b.dataset.view); }));
   qa("[data-az]").forEach((b) => b.addEventListener("click", () => lookAt(+b.dataset.az)));
-  qa("[data-g]").forEach((b) => b.addEventListener("click", () => { const n = guide + +b.dataset.g; if (n >= GUIDES[guideId].length) toChart(); else startGuide(guideId, Math.max(0, n)); }));
-  qa("[data-epoch]").forEach((b) => b.addEventListener("click", () => { if (busy) return; if (b.dataset.epoch === "now") goNow(); else if (epoch === "now") goBirth(); }));
+  qa("[data-g]").forEach((b) => b.addEventListener("click", () => { const n = guide + +b.dataset.g; if (n >= GUIDES[guideId].length) { if (solo) selectTab(q("#s3tab-capas")); else toChart(); } else startGuide(guideId, Math.max(0, n)); }));
+  qa("[data-epoch]").forEach((b) => b.addEventListener("click", () => { if (busy) return; if (b.dataset.epoch === "now") goNow(); else if (solo && (epoch === "birth" || !hooks.get().loaded)) hooks.pick(b); else if (epoch === "now") goBirth(); }));
   q("#s3-ver").addEventListener("click", (e) => { const b = e.target.closest("[data-see]"); if (b) { select(b.dataset.see); paintSee(); } });
   qa("[data-guide]").forEach((b) => b.addEventListener("click", () => startGuide(b.dataset.guide, 0)));
   cv.addEventListener("dblclick", () => { if (mini) { aimNow(); need(); return; } if (view === "horizon") { look.zoom = 1; lookAt(90); return; } cam = { ...HOME_CAM }; zoom = 1; tilt = { x: 0, y: 0 }; need(); });
@@ -1047,6 +1060,9 @@ export function createSky3d(box, hooks, { home: mini = false } = {}) {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (open) { colors(); need(); } });
 
   return {
+    /** Página «Cielo 3D»: pasa al cielo de la carta que da get(), en la vista que esté abierta. */
+    loadChart: () => { if (guide >= 0) endGuide(); goBirth(); if (view === "horizon") lookAtPoint("asc"); },
+    say: (msg) => placeText(msg),
     show, toChart, hide, startNow, stopNow, isOpen: () => open,
     /** Se abrió otra carta (o cambió la configuración) con el cielo a la vista. */
     refresh: () => { if (open && !busy) { sel = null; play = 0; if (guide >= 0) endGuide(); selectTab(q("#s3tab-capas")); reload(); paintPlay(); paintSel(); need(); } },

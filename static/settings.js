@@ -10,7 +10,7 @@ export const KEY = "carta:cfg";
 // opción de Configuración está oculta. Para volver a ponerlos: true acá, y también en el <script> del <head> de index.html
 // y sacar el `hidden` de la sección «Interpretación» de Configuración.
 export const INTERP_ENABLED = false;
-export const VERSION = 3;       // las configuraciones guardadas llevan `v`; sin `v` son de cuando los valores de fábrica eran otros
+export const VERSION = 4;       // las configuraciones guardadas llevan `v`; sin `v` son de cuando los valores de fábrica eran otros
 
 // Orbes (en grados). Son los mismos valores de fábrica que trae el servidor (ORB_TABLE y HOUSE_ORBS en astro.py); el servidor
 // recibe los que se elijan acá en cada pedido. asp: una fila por grupo de planetas, y por columna: [conjunción · oposición ·
@@ -114,15 +114,15 @@ const sameColors = (a, b) => JSON.stringify(cleanColors(a)) === JSON.stringify(c
 
 export const DEFAULTS = Object.freeze({
   gfx: "new",        // "new" | "classic"
-  sky: "art",        // el cielo de hoy del inicio: "simple" | "art" (ilustrado, con static/cielo/)
-  look: "parch",     // el estilo de la app: "parch" (pergamino, de fábrica: siempre claro, ver style.css) | "modern"
+  sky: "simple",     // el cielo de hoy del inicio: "simple" | "art" (ilustrado, con static/cielo/)
+  look: "modern",    // el estilo de la app: "modern" (de fábrica) | "parch" (pergamino: siempre claro, ver style.css)
   tint: true,        // tinte por elemento en el anillo de signos
-  font: "rounded",   // ver FONTS
-  noteFont: "pluma", // la letra de las notas: ver NOTE_FONTS
+  font: "avenir",    // ver FONTS
+  noteFont: "avenir", // la letra de las notas: ver NOTE_FONTS
   fs: 1,             // escala de la letra (0,85 – 1,3)
   wheel: 1,          // escala del mandala (0,6 – 1,4)
   aspOff: [],        // tipos de aspecto apagados (claves de ASPECT: "square", "sextile"…); [] = se muestran todos
-  cuspRing: false,   // anillo exterior de la rueda con los grados y el signo de cada cúspide (de fábrica no: el pergamino los pone afuera)
+  cuspRing: false,   // anillo exterior de la rueda con los grados y el signo de cada cúspide (de fábrica no: los grados van afuera)
   spill: false,      // carta natal: marcar los planetas que pasan a la casa que sigue o están en las dos
   orbs: ORB_DEFAULTS,   // orbes de los aspectos y de los planetas en las casas (ver más arriba)
   tripsOn: false,    // carta natal: dibujar en la rueda los viajes de los planetas por las casas
@@ -162,8 +162,9 @@ export const FONT_FAMILY = {
   garamond: '"EB Garamond", Georgia, serif',
 };
 // La letra de las notas (manuscritas, incluidas en la app), o la misma de la app.
-export const NOTE_FONTS = { kalam: "Kalam", patrick: "Patrick Hand", mali: "Mali", shantell: "Shantell Sans", pluma: "Pluma (antigua)", app: "La misma de la app" };
+export const NOTE_FONTS = { avenir: "Avenir Next", kalam: "Kalam", patrick: "Patrick Hand", mali: "Mali", shantell: "Shantell Sans", pluma: "Pluma (antigua)", app: "La misma de la app" };
 export const NOTE_FONT_FAMILY = {
+  avenir: FONT_FAMILY.avenir,
   kalam: '"Kalam", system-ui, sans-serif', patrick: '"Patrick Hand", system-ui, sans-serif', mali: '"Mali", system-ui, sans-serif',
   shantell: '"Shantell Sans", system-ui, sans-serif', pluma: '"IM Fell English Italic", Georgia, serif', app: "var(--sans)",
 };
@@ -192,10 +193,17 @@ export function load() {
     if (raw.font === "system") delete raw.font;
     if (raw.tint === false && raw.gfx !== "classic") delete raw.tint;
   }
+  // Hasta la 3, de fábrica eran el pergamino (con el cielo ilustrado), la letra redondeada y las notas en «Pluma»: lo que quedó así
+  // pasa a lo de ahora. Quien los elija de nuevo, los conserva.
+  if (!(raw.v >= 4)) {
+    if (raw.look !== "modern") { delete raw.look; delete raw.sky; }
+    if (raw.font === "rounded") delete raw.font;
+    if (raw.noteFont === "pluma") delete raw.noteFont;
+  }
   return {
     gfx: raw.gfx === "classic" ? "classic" : "new",
-    sky: raw.sky === "simple" ? "simple" : "art",
-    look: raw.look === "modern" ? "modern" : "parch",
+    sky: raw.sky === "art" ? "art" : "simple",
+    look: raw.look === "parch" ? "parch" : "modern",
     tint: typeof raw.tint === "boolean" ? raw.tint : DEFAULTS.tint,
     font: Object.hasOwn(FONTS, raw.font) ? raw.font : DEFAULTS.font,
     noteFont: Object.hasOwn(NOTE_FONTS, raw.noteFont) ? raw.noteFont : DEFAULTS.noteFont,
@@ -213,8 +221,6 @@ export function load() {
   };
 }
 /** Los grupos de fábrica (Amigos, Familia…) que se quitaron: nombres cortos, sin repetir. */
-/** El anillo de las cúspides de fábrica: con el pergamino no (los grados van afuera), con el moderno sí. */
-const ringDefault = (cfg) => cfg.look !== "modern" ? false : true;
 export function cleanGroupsOff(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -235,7 +241,7 @@ export function save(cfg) {
 const LOCAL_ONLY = ["fs", "wheel"];
 /** Lo que viaja a los otros dispositivos. */
 export function syncedCfg() {
-  const c = { ...load() };
+  const c = { v: VERSION, ...load() };
   for (const k of LOCAL_ONLY) delete c[k];
   return c;
 }
@@ -246,7 +252,7 @@ export function setSyncedCfg(remote) {
   const cur = load();
   const next = { ...remote };
   for (const k of LOCAL_ONLY) next[k] = cur[k];
-  try { localStorage.setItem(KEY, JSON.stringify({ v: VERSION, ...next })); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify({ ...next, v: next.v || 3 })); } catch {}
   reloadFn?.();
 }
 
@@ -416,7 +422,7 @@ export function initSettings(onChange) {
     // cada grupo de Configuración tiene su «Restablecer»: apagado si ya está como viene de fábrica
     const D = DEFAULTS, O = ORB_DEFAULTS;
     el.resetLook.disabled = cfg.gfx === D.gfx && cfg.font === D.font && cfg.noteFont === D.noteFont && cfg.fs === D.fs;
-    el.resetWheel.disabled = cfg.wheel === D.wheel && cfg.cuspRing === ringDefault(cfg) && cfg.tint === D.tint;
+    el.resetWheel.disabled = cfg.wheel === D.wheel && cfg.cuspRing === D.cuspRing && cfg.tint === D.tint;
     el.resetAsp.disabled = !cfg.aspOff.length && JSON.stringify(cfg.orbs.asp) === JSON.stringify(cleanOrbs(null).asp);
     el.resetAdv.disabled = sameTrips(cfg.trips, TRIP_DEFAULTS) && cfg.orbs.cusp.join() === O.cusp.join() && cfg.orbs.span.join() === O.span.join();
   }
@@ -435,8 +441,8 @@ export function initSettings(onChange) {
   // pergamino: la rueda va con los grados de las cúspides afuera (sin el anillo), como en el diseño; se puede volver a prender
   for (const b of el.look) b.addEventListener("click", () => {
     if (b.dataset.look === cfg.look) return;
-    // pergamino: también el cielo ilustrado y la letra «Pluma» para las notas; moderno: el cielo simple (todo se puede volver a cambiar)
-    change(b.dataset.look === "parch" ? { look: "parch", cuspRing: false, sky: "art", noteFont: "pluma" } : { look: "modern", sky: "simple" }, "look");
+    // pergamino: también el cielo ilustrado y la letra «Pluma» para las notas; moderno: el cielo simple y las notas en Avenir si estaban en «Pluma» (todo se puede volver a cambiar)
+    change(b.dataset.look === "parch" ? { look: "parch", cuspRing: false, sky: "art", noteFont: "pluma" } : { look: "modern", sky: "simple", ...(cfg.noteFont === "pluma" ? { noteFont: DEFAULTS.noteFont } : {}) }, "look");
   });
   for (const b of el.sky) b.addEventListener("click", () => { if (b.dataset.sky !== cfg.sky) change({ sky: b.dataset.sky }, "sky"); });
   for (const b of el.interp) b.addEventListener("click", () => {
@@ -485,7 +491,7 @@ export function initSettings(onChange) {
   el.resetColors.addEventListener("click", () => change({ colors: cleanColors(null) }, "colors"));
   // «Restablecer» de cada grupo: lo de ese grupo vuelve a como viene de fábrica (los orbes obligan a recalcular las cartas)
   el.resetLook.addEventListener("click", () => change({ gfx: DEFAULTS.gfx, font: DEFAULTS.font, noteFont: DEFAULTS.noteFont, fs: DEFAULTS.fs }, "gfx"));
-  el.resetWheel.addEventListener("click", () => change({ wheel: DEFAULTS.wheel, cuspRing: ringDefault(cfg), tint: DEFAULTS.tint }, "cusp"));
+  el.resetWheel.addEventListener("click", () => change({ wheel: DEFAULTS.wheel, cuspRing: DEFAULTS.cuspRing, tint: DEFAULTS.tint }, "cusp"));
   el.resetAsp.addEventListener("click", () => {
     const orbs = { ...cfg.orbs, asp: cleanOrbs(null).asp };
     const orbsChanged = !sameOrbs(orbs, cfg.orbs);

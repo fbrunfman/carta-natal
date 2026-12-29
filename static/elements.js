@@ -1,7 +1,7 @@
 // Balance de elementos: una cruz con Fuego, Aire, Tierra y Agua y, en cada cuadrante, los planetas
 // personales (Sol a Saturno), el Ascendente y, si es personal, el regente del Ascendente.
 // Sin porcentajes ni conteos. Sin DOM: devuelve HTML (también se puede probar en node).
-import { BODY, SIGNS, signHTML, badge, split } from "./astro-data.js";
+import { BODY, SIGNS, badge, split } from "./astro-data.js";
 
 export const PERSONAL = ["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn"];
 export const TRANSPERSONAL = new Set(["uranus", "neptune", "pluto"]);
@@ -55,13 +55,5 @@ export function elementsHTML(chart) {
     return `<section class="quad ${el}" aria-label="${name}"><h3>${elementIcon(el)}${name}</h3><ul>${list}</ul></section>`;
   };
 
-  const R = bal.ruler;
-  let note = bal.asc ? `Ascendente en ${SIGNS[bal.asc.sign]} ${signHTML(bal.asc.sign)}. ` : "Sin hora de nacimiento no se conoce el Ascendente. ";
-  if (bal.asc) note += R.shown
-    ? `Regente del Ascendente: ${BODY[R.id].name}, marcado en su cuadrante.`
-    : `Regente del Ascendente: ${BODY[R.id].name}, transpersonal, por eso no se incluye.`;
-  note += " Se muestran el Sol, la Luna y los planetas hasta Saturno.";
-
-  return `<div class="cross">${QUADS.map(box).join("")}</div>` +
-    `<p class="fine tight">${note}</p>`;
+  return `<div class="cross">${QUADS.map(box).join("")}</div>`;
 }

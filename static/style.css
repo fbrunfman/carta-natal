@@ -562,16 +562,18 @@ table.grid { table-layout: fixed; margin-top: 6px; }
 .pd-ring { fill: none; stroke: var(--pb-fg, #3B4A57); stroke-opacity: .42; stroke-width: 3.2; }
 .pd-gl { color: var(--pb-fg, #3B4A57); fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 .pd-tx { font: 700 34px var(--sans); letter-spacing: -.02em; fill: var(--pb-fg); text-anchor: middle; }
-.pb-sun { --pb-bg: #F3D27B; --pb-fg: #A0600F; }
-.pb-moon { --pb-bg: #BCCBCA; --pb-fg: #4A5F5E; }
-.pb-mercury { --pb-bg: #C9A07E; --pb-fg: #7E441B; }
-.pb-venus { --pb-bg: #EEC6B8; --pb-fg: #9C4F36; }
-.pb-mars { --pb-bg: #E4866C; --pb-fg: #8E2812; }
-.pb-jupiter { --pb-bg: #C0BCB1; --pb-fg: #4F4A3D; }
-.pb-saturn { --pb-bg: #EAD77C; --pb-fg: #9B6A12; }
-.pb-uranus { --pb-bg: #9CCFC8; --pb-fg: #285F5A; }
-.pb-neptune { --pb-bg: #6EA9CE; --pb-fg: #173F6E; }
-.pb-pluto { --pb-bg: #D9BC90; --pb-fg: #7D4F22; }
+/* colores de la tradición, suavizados: Sol oro, Luna plata, Mercurio naranja, Venus verde (cobre), Marte rojo, Júpiter azul, Saturno plomo.
+   Los tres modernos no tienen color tradicional: Urano turquesa, Neptuno lila y Plutón un rojo casi negro. */
+.pb-sun { --pb-bg: #F2CB57; --pb-fg: #7A5200; }
+.pb-moon { --pb-bg: #D9DEE5; --pb-fg: #4C5866; }
+.pb-mercury { --pb-bg: #EFB274; --pb-fg: #7D4303; }
+.pb-venus { --pb-bg: #9CCB94; --pb-fg: #1F5A24; }
+.pb-mars { --pb-bg: #E07B6C; --pb-fg: #701A0E; }
+.pb-jupiter { --pb-bg: #859FDA; --pb-fg: #1B2F66; }
+.pb-saturn { --pb-bg: #62656F; --pb-fg: #F3F4F6; }
+.pb-uranus { --pb-bg: #9AD3CE; --pb-fg: #1F5A57; }
+.pb-neptune { --pb-bg: #B3BAE6; --pb-fg: #303A7C; }
+.pb-pluto { --pb-bg: #4A1019; --pb-fg: #FF9C8F; }
 .pb-node { --pb-bg: #8D94BE; --pb-fg: #262A58; }
 .pb-asc, .pb-mc { --pb-bg: var(--ink); --pb-fg: var(--bg); }
 .pb-asc .pd-bg, .pb-mc .pd-bg { stroke: none; }
@@ -801,6 +803,7 @@ input[type="range"] { display: block; width: 100%; margin: 4px 0 0; accent-color
 .prd-side .status { margin: 2px 0 0; }
 .prd-side .status:empty { display: none; }
 #prdSizeBox.off { opacity: .45; }
+#prdSameRow { margin-top: 8px; }
 .prd-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--field); }
 .prd-seg button { min-height: 34px; padding: 4px 10px; border: 0; border-radius: 99px; background: none; color: var(--ink); font-size: calc(14px * var(--fs)); cursor: pointer; }
 .prd-seg button[aria-pressed="true"] { background: var(--accent-2); color: var(--accent-ink); }
@@ -905,6 +908,7 @@ input[type="range"] { display: block; width: 100%; margin: 4px 0 0; accent-color
 /* el símbolo astrológico de Plutón (⯓) casi ninguna letra lo tiene: va incluido (de Noto Sans Symbols 2, licencia OFL) */
 @font-face { font-family: "Pluton"; font-display: swap; src: url(fonts/pluto.woff2) format("woff2"); unicode-range: U+2BD3; }
 :root { --note-font: "Pluton", "Kalam", var(--sans); }          /* Plutón primero: solo tiene ⯓ (unicode-range), lo demás sigue de largo */
+:root[data-nfont="avenir"] { --note-font: "Pluton", "Avenir Next", Avenir, "Helvetica Neue", sans-serif; }
 :root[data-nfont="patrick"] { --note-font: "Pluton", "Patrick Hand", var(--sans); }
 :root[data-nfont="mali"] { --note-font: "Pluton", "Mali", var(--sans); }
 :root[data-nfont="shantell"] { --note-font: "Pluton", "Shantell Sans", var(--sans); }
@@ -2188,11 +2192,9 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
   #panel-elem::before { content: "Elementos"; }
   #stairTable { max-width: 9.4cm; }
   #gridTable { max-width: 8.4cm; }
-  /* elementos: los cuatro en una fila, para que entren en la hoja junto al cuadro y los aspectos */
-  .cross { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6pt; }
-  .quad:is(.earth, .water) > ul { margin-top: 0; }          /* en la hoja van los cuatro en una fila: todos desde arriba */
-  .quad { min-height: 0; padding: 8pt 8pt 9pt; border: 0 !important; border-right: 1px solid #999 !important; }
-  .quad:last-child { border-right: 0 !important; }
+  /* elementos: la tabla de dos por dos, igual que en la app (Tierra y Agua con los planetas abajo) */
+  .cross { grid-auto-rows: 1fr; max-width: 12cm; margin: 6pt auto 0; }
+  .quad { min-height: 0; padding: 8pt 8pt 9pt; }
   .quad h3 { margin-bottom: 6pt; font-size: 10pt; }
   .quad ul { gap: 4pt; }
   /* aspectos: con los orbes de la tabla son muchos; en dos columnas entran en media hoja */
@@ -2229,14 +2231,10 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
   .psheet #panel-over h3 { margin: 0 0 2pt; padding-top: 4pt; break-after: avoid; }
   .psheet #panel-over table { break-inside: avoid; font-size: 8.5pt; }
   .psheet #panel-over :is(th, td) { padding-left: 3pt; padding-right: 3pt; white-space: nowrap; }
+  .psheet .orb-legend, .psheet .orb-legend2 { display: none !important; }      /* la clave de los orbes se explica en la app, no en la hoja */
+  .psheet #stairTable { max-width: 9cm; }
   .psheet .ps-cont > [role="tabpanel"]::before { content: "Sigue"; }
   .psheet .ps-cont .count { display: none; }
-  /* elementos en cruz: Tierra y Agua con los planetas abajo, como en pantalla */
-  :root[data-pelem="cruz"] .psheet .cross { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 12cm; margin-left: auto; margin-right: auto; }
-  :root[data-pelem="cruz"] .psheet .cross { grid-auto-rows: 1fr; }
-  :root[data-pelem="cruz"] .psheet .quad:nth-child(even) { border-right: 0 !important; }
-  :root[data-pelem="cruz"] .psheet .quad:nth-child(-n+2) { border-bottom: 1px solid #999 !important; }
-  :root[data-pelem="cruz"] .psheet .quad:is(.earth, .water) > ul { margin-top: auto; }
   /* blanco y negro: los colores los pasa a grises print.js; acá, lo que además conviene aclarar o distinguir */
   :root[data-pcolor="bn"] { --ink: #111; --ink-2: #444; --hard: #111; --soft: #777; --minor: #555; --reach: #333; --trip: #333; }
   :root[data-pcolor="bn"] .wheel .sg { fill: #fff !important; filter: none !important; }

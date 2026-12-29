@@ -484,6 +484,7 @@ async function openSaved(item) {
 }
 
 // -- cambiar de carta: la lupa al lado del nombre (o el buscador de la barra de arriba) abre la lista de las guardadas, con buscador
+let skyItem = null, skyChart = null;      // la carta cargada en la página «Cielo 3D» (y su cálculo)
 const cpick = $("#cpick"), cpickQ = $("#cpickQ"), cpickList = $("#cpickList");
 let cpickBtn = $("#titlePick");
 const dmy = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? d.split("-").reverse().join("/") : "");
@@ -502,7 +503,7 @@ function fillCpick() {
   cpickList.replaceChildren(...items.map((it) => {
     const li = document.createElement("li"), b = document.createElement("button");
     b.type = "button"; b.className = "cpick-it"; b.dataset.id = it.id;
-    if (it.id === saved.activeId) b.setAttribute("aria-current", "true");
+    if (it.id === (page === "sky" ? skyItem?.id : saved.activeId)) b.setAttribute("aria-current", "true");
     const nm = Object.assign(document.createElement("span"), { className: "cpick-nm", textContent: it.name });
     // la etiqueta que coincide con lo buscado (si no es por el nombre), al lado del nombre
     const tag = words.length ? (it.groups || []).find((g) => words.some((w) => foldTxt(g).includes(w))) : null;
@@ -540,7 +541,8 @@ cpickList.addEventListener("click", (e) => {
   if (!b) return;
   const it = saved.find(b.dataset.id);
   closeCpick(false);
-  if (it && it.id !== saved.activeId) openSaved(it);
+  if (it && page === "sky") loadSkyChart(it);                    // en «Cielo 3D», la carta se carga ahí mismo
+  else if (it && it.id !== saved.activeId) openSaved(it);
 });
 $("#cpickNew").addEventListener("click", () => { closeCpick(false); openForm("new"); });
 cpick.addEventListener("keydown", (e) => {
@@ -3428,7 +3430,7 @@ document.querySelectorAll(".seg.orb button").forEach((b) => b.addEventListener("
 // tiene todo el alto. En el celular la barra es solo el botón del menú y el de la configuración.
 const root = document.documentElement;
 const appBtn = $("#appMenuBtn"), appMenu = $("#appMenu");
-const PAGE_NAME = { home: "Inicio", lunar: "Luna", chart: "Carta", charts: "Mis cartas", gallery: "Galería", combine: "Combinar" };
+const PAGE_NAME = { home: "Inicio", lunar: "Luna", sky: "Cielo 3D", chart: "Carta", charts: "Mis cartas", gallery: "Galería", combine: "Combinar" };
 function setAppMenu(open, focus = false) {
   appMenu.hidden = !open;
   appBtn.setAttribute("aria-expanded", String(open));
@@ -3919,12 +3921,12 @@ const formReady = (v) => !!(v.date && v.time && String(v.lat) !== "" && String(v
   (v.manual ? String(v.offset ?? "") !== "" : v.tz));
 
 // ---------- páginas: inicio (la Luna), calendario lunar y carta ----------------------------------------------
-// Se navega con el # de la dirección (#inicio, #luna, #luna/2026-10, #carta): el botón «atrás» del celular vuelve del
+// Se navega con el # de la dirección (#inicio, #luna, #luna/2026-10, #cielo, #carta): el botón «atrás» del celular vuelve del
 // calendario al inicio y al recargar queda la misma página. Sin # se abre el inicio.
 const moon = { now: null, nowAt: 0, nowSeq: 0, err: null, months: new Map(), cal: null, calSeq: 0, timer: 0, south: true,
   poem: null, poemSign: -1 };                  // el poema de la Luna: se elige al entrar al inicio y se lee al tocarla
 try { moon.south = localStorage.getItem("carta:hemi") !== "n"; } catch {}
-let page = "";                       // "home" | "lunar" | "combine" | "chart"
+let page = "";                       // "home" | "lunar" | "sky" | "combine" | "chart"
 let chartStarted = false;            // ya se pidió la carta (al entrar a «Carta» o al elegir una)
 const moonTz = () => browserTz() || "UTC";
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -3954,6 +3956,7 @@ function startChart() {
 function parseRoute() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h === "carta") return { page: "chart" };
+  if (h === "cielo") return { page: "sky" };
   if (h === "combinar") return { page: "combine" };
   if (h === "cartas") return { page: "charts" };
   if (h === "galeria") return { page: "gallery" };
@@ -3974,9 +3977,10 @@ function setPage(r) {
   $("#charts").hidden = page !== "charts";
   $("#gallery").hidden = page !== "gallery";
   $("#chartPage").hidden = page !== "chart";
+  $("#skyPage").hidden = page !== "sky";
   paintBar();
   if (page !== "chart") { sky3d.hide(); hideFicha(); if ($("#notesDlg").open) closeNotes(true); }
-  for (const [id, p] of [["navHome", "home"], ["navMoon", "lunar"], ["navChart", "chart"], ["navCharts", "charts"], ["navGallery", "gallery"], ["navCombine", "combine"]]) {
+  for (const [id, p] of [["navHome", "home"], ["navMoon", "lunar"], ["navSky", "sky"], ["navChart", "chart"], ["navCharts", "charts"], ["navGallery", "gallery"], ["navCombine", "combine"]]) {
     if (page === p) $("#" + id).setAttribute("aria-current", "page"); else $("#" + id).removeAttribute("aria-current");
   }
   $("#appMenuLabel").textContent = PAGE_NAME[page];
@@ -3988,9 +3992,11 @@ function setPage(r) {
   paintFind();
   if (prev !== page) {
     if (prev === "home") stopHome();
+    if (prev === "sky") bigSky.stopNow();
     if (prev) scrollTo(0, 0);
   }
   if (page === "home") startHome();
+  else if (page === "sky") bigSky.startNow();
   else if (page === "lunar") showLunar(r.y, r.m);
   else if (page === "combine") showCombine();
   else if (page === "charts") renderMyCharts();
@@ -4026,15 +4032,44 @@ try { if (localStorage.getItem(HSKY) === "map") hsky = "map"; } catch { /* sin a
 // los colores de los signos salen de la rueda; como acá puede no haber ninguna carta abierta, se usa una de muestra, sin dibujar
 const homeWheel = Object.assign(document.createElement("div"), { hidden: true, innerHTML: `<svg class="wheel">${["fire", "earth", "air", "water"].map((e) => `<path class="sg sg-${e}"/>`).join("")}</svg>` });
 $("#homeSky3d").after(homeWheel);
+/** El lugar mientras no haya ubicación: el de la última carta o, si no hay, una ciudad con la hora de este dispositivo. */
+function skyFallback() {
+  const tz = moonTz(), c = birth && Number.isFinite(+birth.lat) ? birth : PLACES.find((p) => p.tz === tz);
+  return { chart: { input: { lat: +(c?.lat ?? -34.6), lon: +(c?.lon ?? -58.4167) } }, place: c ? c.place || c.name : "Buenos Aires", wheel: homeWheel };
+}
 const homeSky = createSky3d($("#homeSky3d"), {
-  // el lugar mientras no haya ubicación: el de la última carta o, si no hay, una ciudad con la hora de este dispositivo
-  get: () => {
-    const tz = moonTz(), c = birth && Number.isFinite(+birth.lat) ? birth : PLACES.find((p) => p.tz === tz);
-    return { chart: { input: { lat: +(c?.lat ?? -34.6), lon: +(c?.lon ?? -58.4167) } }, place: c ? c.place || c.name : "Buenos Aires", wheel: homeWheel };
-  },
+  get: skyFallback,
   fetchUTC: skyUTC, nearest: nearPlace, onToggle: () => {},
   onError: () => { if (page === "home" && hsky === "horizon" && !moon.err) { setTimeout(() => { if (page === "home") paintHsky(); }, 8000); } },
 }, { home: true });
+$("#homeSky3d .s3-panel header").insertAdjacentHTML("beforeend", `<a class="hsky-go" href="#cielo">Abrir en Cielo 3D <span aria-hidden="true">→</span></a>`);
+
+// La página «Cielo 3D» (#cielo): el cielo de ahora con todas las herramientas y, si se quiere, el de cualquier carta guardada.
+// La carta se carga solo ahí: la que está abierta en «Carta» no cambia.
+const skyBody = (it) => ({ ...it, hsys: form.elements.hsys.value, node: form.elements.node.value });
+const bigSky = createSky3d($("#skyPage"), {
+  get: () => {
+    if (!skyChart) return skyFallback();
+    const at = { date: skyItem.date, time: String(skyItem.time).slice(0, 5) };
+    return { chart: skyChart, at, birth: at, place: skyItem.place || "", name: skyItem.name, loaded: true, wheel: homeWheel };
+  },
+  fetchAt: (at) => fetchNatal({ ...skyBody(skyItem), ...at }),
+  fetchUTC: skyUTC, nearest: nearPlace, onToggle: () => {},
+  pick: (btn) => (cpick.hidden || cpickBtn !== btn ? openCpick(btn) : closeCpick()),
+  openChart: () => { if (skyItem) { if (skyItem.id === saved.activeId && chart) go("#carta"); else openSaved(skyItem); } },
+  onError: () => setTimeout(() => { if (page === "sky") bigSky.startNow(); }, 8000),
+}, { solo: true });
+let skyLoad = 0;
+async function loadSkyChart(it) {
+  if (it.notime) { bigSky.say(`${it.name} no tiene hora de nacimiento: sin la hora no se puede saber cómo estaba el cielo.`); return; }
+  const my = ++skyLoad;
+  try {
+    const c = await fetchNatal(skyBody(it));
+    if (my !== skyLoad || page !== "sky") return;
+    skyItem = it; skyChart = c;
+    bigSky.loadChart();
+  } catch (e) { if (my === skyLoad) bigSky.say(`No se pudo calcular la carta de ${it.name}. ${e.message || ""}`); }
+}
 /** Muestra el horizonte o el mapa, y prende o apaga el horizonte (que se mueve solo). */
 function paintHsky() {
   const hz = hsky === "horizon" && !moon.err;

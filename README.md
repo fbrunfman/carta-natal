@@ -81,13 +81,17 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   datos de nacimiento (fecha, hora, lugar, sistema de casas y la hora UTC) están detrás de la **ⓘ**, con **«Editar los datos»**.
   **En el celular** la barra es solo el ícono de las secciones y el engranaje (se van con el scroll), y la barra de abajo de
   la carta suma **Inicio**.
-- **Cinco páginas** (Inicio · Luna · Carta · Mis cartas · Combinar). La dirección lleva la página
-  (`#inicio`, `#luna`, `#luna/2026-10`, `#carta`, `#cartas`, `#combinar`): el botón «atrás» del celular vuelve del calendario al inicio y al
+- **Seis páginas** (Inicio · Luna · Cielo 3D · Carta · Mis cartas · Combinar). La dirección lleva la página
+  (`#inicio`, `#luna`, `#luna/2026-10`, `#cielo`, `#carta`, `#cartas`, `#combinar`): el botón «atrás» del celular vuelve del calendario al inicio y al
   recargar queda la misma página. Sin nada en la dirección se abre **Inicio**.
+  - **Cielo 3D** (`#cielo`): el cielo de **ahora** a pantalla completa, con todas las herramientas (Esfera y Horizonte, Qué se ve,
+    Capas, Ángulos, Guía, latitud y hora). Con **«Cargar una carta ▾»** (o el buscador de arriba) se ve el cielo de cualquier carta
+    guardada, sin cambiar la que está abierta en Carta; con «Ahora» se vuelve. «Ver carta natal» la abre en Carta. Es el mismo
+    `cielo3d.js` con `solo: true`; el Cielo 3D de adentro de cada carta sigue igual. Las cartas sin hora no se pueden cargar.
   - **Inicio** (rediseño de noviembre 2026): arriba el título con la fecha, una constelación chica y **«+ Nueva carta»**.
     **«Cielo de hoy» se ve de dos formas** (arriba del cuadro; se recuerda en ese navegador, `carta:homesky`): **Horizonte**, la de
     entrada, y **Mapa**. *Horizonte* es la vista de Cielo 3D «Ahora» en chico (el mismo `cielo3d.js`, con `home: true`): el cielo real desde donde
-    estás, con la hora que corre sola, qué se ve a simple vista y a qué hora sale lo demás. Se arrastra para mirar alrededor (en el celular, de costado:
+    estás, con la hora que corre sola, qué se ve a simple vista y a qué hora sale lo demás, y un enlace a la página Cielo 3D. Se arrastra para mirar alrededor (en el celular, de costado:
     hacia arriba y abajo se mueve la página), y la hora se puede adelantar o atrasar. Pide la ubicación al entrar (queda en el
     navegador, `carta:here`); si ya la tiene, solo la actualiza cuando el permiso está dado. Sin permiso, usa el lugar de la última carta.
     En la compu, **dos columnas**: a la izquierda **«Cielo de hoy»** (el mapa es **redondo**) y debajo **la Luna** en su
@@ -471,7 +475,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   (`aspOff` dentro de `carta:cfg`) y «Restablecer» los prende todos.
 - **Cuadro** (pestaña en las tres vistas; en la carta natal es la **primera** y la que se abre): los aspectos en escalera, con cada planeta como un círculo de
   color en la diagonal y, en cada celda, el **símbolo del aspecto con su orbe debajo**, como `0S41` o `3A49`
-  (grados, **A** aplicativo o **S** separativo, minutos; la clave se explica abajo del Cuadro). Las celdas vacías son pares sin aspecto. Natal: todos contra todos
+  (grados, **A** aplicativo o **S** separativo, minutos; la clave se explica abajo del Cuadro, solo en pantalla). Las celdas vacías son pares sin aspecto. Natal: todos contra todos
   (sin Ascendente ni Medio Cielo). Tránsitos y sinastría: filas = la carta de adentro, columnas = la de
   afuera. En tránsitos y sinastría la **cuadrícula** de aspectos lleva el mismo símbolo y orbe en cada celda. Al pasar el cursor se ve el orbe y la fase completos, y la rueda resalta el par y muestra su orbe sobre la línea. En el
   celular o la tablet, donde no hay cursor, se toca la celda y se abre la ventana del aspecto.
@@ -479,11 +483,11 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   a la izquierda y Agua abajo a la derecha. Cada cuadrante lista los planetas personales (Sol a Saturno, sin
   Urano, Neptuno ni Plutón) y el Ascendente según el elemento de su signo, sin porcentajes. El regente del
   Ascendente queda marcado en su cuadrante si es un planeta personal; con la regencia moderna, Escorpio,
-  Acuario y Piscis tienen regentes transpersonales (Plutón, Urano, Neptuno) y no se marca ninguno. Ya no hay
+  Acuario y Piscis tienen regentes transpersonales (Plutón, Urano, Neptuno) y no se marca ninguno. Debajo no va ningún texto. Ya no hay
   opción de «regente tradicional» en esta pestaña (las profecciones siguen usando los regentes tradicionales).
-- **Estilo «Pergamino»** — **el de fábrica** (Configuración → Apariencia → «Estilo de la app: Pergamino / Moderno»;
-  viaja con la sincronización; de fábrica también el cielo Ilustrado, la letra «Pluma» en las notas y la rueda sin el
-  anillo de las cúspides —«Restablecer» lo deja prendido con el estilo moderno y apagado con el pergamino—): papel con textura, títulos y nombres en EB Garamond, botones en azul tinta con filete dorado. **No tiene
+- **De fábrica** (desde fines de diciembre 2026): estilo **Moderno**, cielo de hoy Simple y **Avenir Next** en la app y en las notas. Lo guardado con los
+  valores de antes (Pergamino, Redondeada, «Pluma») pasa solo a los de ahora, una vez (`v: 4` en `carta:cfg`); lo elegido después se respeta.
+- **Estilo «Pergamino»** (Configuración → Apariencia → «Estilo de la app: Pergamino / Moderno»; viaja con la sincronización): papel con textura, títulos y nombres en EB Garamond, botones en azul tinta con filete dorado. **No tiene
   modo oscuro**: mientras está elegido la app va siempre clara (settings.js pone `data-theme="light"` sin tocar el tema
   guardado, que vuelve al pasar a «Moderno») y se esconden el botón de la luna y la opción «Tema». En la **carta**: en
   pantallas anchas la barra va en dos filas (el nombre y una constelación arriba; Natal / Tránsitos / Sinastría y los
@@ -493,7 +497,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   y el cuadro de aspectos con grilla y el orbe como «6°49′» (aplicativo o separativo al pasar el cursor). Al elegirlo se
   apaga el anillo de las cúspides (los grados quedan afuera de la rueda, como en el diseño), el cielo de hoy pasa a
   **Ilustrado** y las notas a la letra **«Pluma (antigua)»** (IM Fell English Italic, en `static/fonts`); al volver a
-  **Moderno**, el cielo de hoy pasa a **Simple**. Todo se puede volver a cambiar. La barra de la carta va en **una fila**, como en el estilo moderno (sin la constelación). En vez del
+  **Moderno**, el cielo de hoy pasa a **Simple** y las notas, si estaban en «Pluma», a Avenir Next. Todo se puede volver a cambiar. La barra de la carta va en **una fila**, como en el estilo moderno (sin la constelación). En vez del
   lápiz, **una pluma** para editar (el SVG lleva los dos, `.ic-pencil` y `.ic-quill`). Las tarjetas y los cuadros llevan
   **ribetes**: doble filete dorado, rulos en las esquinas y un adorno arriba al medio. El **calendario lunar** (y todas
   las lunas que dibuja `moonIcon`) usa la Luna pintada con la sombra de la fase (`setMoonArt` en moon.js).
@@ -553,11 +557,13 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   controles al costado (en el celular, abajo). Cada cambio se ve al instante:
   - **Título**: el de la hoja; no cambia el nombre de la carta, y vuelve al de siempre al pasar a otra carta.
   - **Qué va, y en qué orden**: cada parte se prende o se apaga y se arrastra de los puntitos (o con las flechas del
-    teclado). Natal: Mandala, Posiciones, Casas, Cuadro de aspectos, Aspectos y Elementos; tránsitos: Mandala, Tránsitos,
+    teclado). Natal: Mandala, Posiciones, Casas, Cuadro de aspectos, Elementos y Aspectos; tránsitos: Mandala, Tránsitos,
     Cuadro y Aspectos; sinastría: Mandala, Superposición, Cuadro y Aspectos. Posiciones y Casas seguidas van una al lado
     de la otra. Atajos: **Solo el mandala**, **Mandala y cuadro** (los dos en una hoja) y **Todo** (la natal, dos hojas).
   - **Tamaño del mandala**, de 7 a 18,6 cm; lo que no entra pasa a la hoja siguiente. Si no se toca, lo elige la app.
-  - **Elementos en fila o en cruz** (en cruz, Tierra y Agua con los planetas abajo; si van justo después del Cuadro, al lado).
+    **«Con el cuadro en la misma hoja»** pone el cuadro debajo del mandala y achica el mandala lo justo para que entren (prendido solo cuando van
+    nada más que esos dos).
+  - Los **Elementos** salen en la misma tabla de dos por dos de la app; si van junto al Cuadro de aspectos (de fábrica), al lado.
   - **Color o blanco y negro** (la banda de los signos en blanco, para no gastar tinta; líneas y letras siguen nítidas).
   - **Detalles**: datos de nacimiento, hora UTC y referencias de las líneas.
   Se recuerda por vista (menos el título), y Ctrl/Cmd + P imprime eso mismo sin abrir la vista previa. Después se abre la
@@ -625,13 +631,13 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
       `<select>`; flechas, Enter, Esc). **Del dispositivo**: Sistema (SF Pro), Redondeada, Helvetica Neue, Avenir Next, New
       York y Monoespaciada (dependen de lo que tenga la compu: Avenir o New York solo existen en Apple). **Incluidas**, que
       se ven igual en todos lados: sin serif Inter, Source Sans, Nunito, Atkinson Hyperlegible (muy legible) e IBM Plex Sans;
-      con serif Lora, Source Serif y EB Garamond. **De fábrica: Redondeada.**
-    - *Letra de las notas*: Kalam (de fábrica), Patrick Hand, Mali, Shantell Sans o la misma de la app.
+      con serif Lora, Source Serif y EB Garamond. **De fábrica: Avenir Next** (sin ella, Helvetica o la que tenga el dispositivo).
+    - *Letra de las notas*: Avenir Next (de fábrica), Kalam, Patrick Hand, Mali, Shantell Sans o la misma de la app.
     - Las letras incluidas están en `static/fonts` (de `@fontsource`, licencia OFL; los textos de las licencias están al
       lado), en versión variable cuando existe, partidas en latín y latín extendido: no se pide nada a internet.
   - **Mandala**: tamaño (60 % a 140 %; por encima de 100 % el mandala pasa a ocupar todo el ancho, más grande que el que
-    entra en la pantalla, y las tablas bajan debajo de él), anillo exterior con las cúspides (ver arriba; **prendido de
-    fábrica**), tinte por elemento en el anillo de signos (**prendido de fábrica**) y marcar en el mandala lo que tiene notas.
+    entra en la pantalla, y las tablas bajan debajo de él), anillo exterior con las cúspides (ver arriba; apagado de
+    fábrica), tinte por elemento en el anillo de signos (**prendido de fábrica**) y marcar en el mandala lo que tiene notas.
   - **Aspectos y orbes**: sistema de casas (Placidus, Koch, Porfirio, Regiomontano, Campanus, iguales o signos enteros;
     recalcula al instante), qué tipos de aspecto se ven (ver «Qué aspectos se ven», arriba) y los **orbes de los aspectos**
     por grupo de planetas y tipo de aspecto (Sol y Luna · Mercurio, Venus y Marte · Júpiter y Saturno · Urano, Neptuno y
@@ -714,6 +720,8 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   lado del nombre de la carta o «Buscar o cambiar de carta…» de la barra de arriba (una lista con buscador, sin tildes ni
   mayúsculas). «Calcular y guardar cambios» actualiza la abierta y «Guardar como carta nueva» la duplica. Eliminar: en
   «Editar los datos», «Eliminar esta carta» (dos toques; la confirmación espera 6 segundos).
+- Los colores de los planetas son los de la tradición, suavizados (Sol oro, Luna plata, Mercurio naranja, Venus verde, Marte rojo, Júpiter azul, Saturno
+  plomo); los modernos no tienen uno fijo: Urano turquesa, Neptuno lila, Plutón rojo casi negro. Están en `.pb-…` (style.css).
 - En la rueda cada planeta es un círculo de color con su símbolo adentro (el Sol, con borde ondulado) y,
   debajo, grados, signo y minutos (como iPhemeris). Los signos van en una banda oscura con los símbolos en
   blanco. Cada planeta se dibuja siempre dentro de la casa a la que pertenece: si hay varios juntos se

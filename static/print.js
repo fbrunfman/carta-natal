@@ -10,7 +10,7 @@ const KEY = "carta:print";
 
 // Las partes de cada vista: [id del panel sin «panel-», nombre]. «wheel» es el mandala.
 const PARTS = {
-  natal: [["wheel", "Mandala"], ["pos", "Posiciones"], ["casas", "Casas"], ["stair", "Cuadro de aspectos"], ["asp", "Aspectos"], ["elem", "Elementos"]],
+  natal: [["wheel", "Mandala"], ["pos", "Posiciones"], ["casas", "Casas"], ["stair", "Cuadro de aspectos"], ["elem", "Elementos"], ["asp", "Aspectos"]],
   transit: [["wheel", "Mandala"], ["tpos", "Tránsitos"], ["grid", "Cuadro de aspectos"], ["asp", "Aspectos"]],
   syn: [["wheel", "Mandala"], ["over", "Superposición"], ["grid", "Cuadro de aspectos"], ["asp", "Aspectos"]],
 };
@@ -20,40 +20,41 @@ const TABLE = { natal: "stair", transit: "grid", syn: "grid" };                 
 const PAGE_W = 794, PAGE_H = 1123, GAP = 28;                                                   // A4 a 96 puntos por pulgada, y el aire entre hojas en la vista previa
 const SIZE = { min: 7, max: 18.6 };                                                            // cm: el máximo es el ancho de la hoja sin los márgenes
 
-const factory = (m) => ({ order: ids(m), on: [...FIRST[m]], size: null, elem: "fila", color: "color", sub: true, utc: false, legend: true });
+const factory = (m) => ({ order: ids(m), on: [...FIRST[m]], size: null, same: null, color: "color", sub: true, utc: false, legend: true });
 
 /** Lo guardado, revisado. Antes se guardaba solo la lista de lo elegido: también se entiende. */
 function clean(m, raw) {
   const f = factory(m), all = ids(m);
   if (Array.isArray(raw)) raw = { on: raw };
   if (!raw || typeof raw !== "object") return f;
+  if (Array.isArray(raw.order) && raw.order.join() === "wheel,pos,casas,stair,asp,elem") raw = { ...raw, order: [] };      // el orden de fábrica de antes
   const order = [...new Set((Array.isArray(raw.order) ? raw.order : []).filter((k) => all.includes(k)))];
   const on = Array.isArray(raw.on) ? all.filter((k) => raw.on.includes(k)) : f.on;
   return {
     order: [...order, ...all.filter((k) => !order.includes(k))], on: on.length ? on : f.on,
     size: +raw.size >= SIZE.min && +raw.size <= SIZE.max ? +raw.size : null,
-    elem: raw.elem === "cruz" ? "cruz" : "fila", color: raw.color === "bn" ? "bn" : "color",
+    same: typeof raw.same === "boolean" ? raw.same : null, color: raw.color === "bn" ? "bn" : "color",
     sub: raw.sub !== false, utc: raw.utc === true, legend: raw.legend !== false,
   };
 }
 
-/** El tamaño del mandala si no se eligió uno: solo, grande; con el cuadro, el que hace entrar los dos en una hoja. */
+/** El tamaño del mandala si no se eligió uno: solo (o solo con el cuadro), grande. Si el cuadro va en la misma hoja, build() lo achica lo justo. */
 function autoSize(m, on) {
   const rest = on.filter((k) => k !== "wheel");
-  if (!rest.length) return 17;
-  if (rest.length === 1 && rest[0] === TABLE[m]) return m === "natal" ? 11.8 : 11.5;
-  return 12.8;
+  return !rest.length || (rest.length === 1 && rest[0] === TABLE[m]) ? 17 : 12.8;
 }
+/** ¿El cuadro va en la hoja del mandala? Si no se eligió, sí cuando van solos los dos. */
+const together = (m, o) => o.on.includes("wheel") && o.on.includes(TABLE[m]) && (o.same ?? o.on.length === 2);
 
 // ---------- el iframe donde se arman las hojas ----------------------------
 const LAYOUT = new Set(["data-theme", "data-print", "data-mbar", "data-headrow", "data-tbmerge", "data-mview", "data-big", "data-legend-side", "data-ndock",
-  "data-wfull", "data-calc", "data-page", "data-psheets", "data-pcolor", "data-pelem"]);      // lo que depende de la pantalla: en la hoja no va
+  "data-wfull", "data-calc", "data-page", "data-psheets", "data-pcolor"]);      // lo que depende de la pantalla: en la hoja no va
 
 /** Los atributos de <html> con los que se dibuja la hoja: los del estilo elegido, en claro. */
 function rootAttrs(root, opt) {
   const a = {};
   for (const { name, value } of root.attributes) if (name.startsWith("data-") && !LAYOUT.has(name)) a[name] = value;
-  return { ...a, "data-theme": "light", "data-psheets": "", "data-pcolor": opt.color, "data-pelem": opt.elem };
+  return { ...a, "data-theme": "light", "data-psheets": "", "data-pcolor": opt.color };
 }
 function setAttrs(el, attrs) {
   for (const { name } of [...el.attributes]) if (name.startsWith("data-") && !(name in attrs)) el.removeAttribute(name);
@@ -135,12 +136,16 @@ function setRows(b, rows) {
   asp.replaceChildren(...[rows.slice(0, half), rows.slice(half)].map((part) => { const t = base.cloneNode(true); t.tBodies[0].append(...part); return t; }));
 }
 
-/** Arma las hojas dentro del iframe. Devuelve cuántas son. */
+/** Arma las hojas dentro del iframe. Devuelve cuántas son y con qué tamaño quedó el mandala. */
 function build(frame, root, mode, opt, title) {
   const doc = frame.contentDocument, win = frame.contentWindow;
   setAttrs(doc.documentElement, rootAttrs(root, opt));
   const on = opt.order.filter((k) => opt.on.includes(k));
-  const size = opt.size ?? autoSize(mode, on);
+  const same = together(mode, opt);
+  if (same) { on.splice(on.indexOf(TABLE[mode]), 1); on.splice(on.indexOf("wheel") + 1, 0, TABLE[mode]); }      // el cuadro, justo después del mandala
+  let size = opt.size ?? (same ? 17 : autoSize(mode, on));
+
+  const setSize = (svg) => { svg.style.cssText = `width:${size}cm;height:${size}cm;max-width:none;max-height:none`; };
 
   // los bloques, en orden: el encabezado y después cada parte
   const blocks = [];
@@ -162,16 +167,16 @@ function build(frame, root, mode, opt, title) {
     if (k === "wheel") {
       const fig = copy(doc, ".wheel-fig"), svg = fig.querySelector("#wheel");
       if (svg.dataset.base) svg.setAttribute("viewBox", svg.dataset.base);                     // entera, aunque en pantalla esté con zoom
-      svg.style.cssText = `width:${size}cm;height:${size}cm;max-width:none;max-height:none`;
+      setSize(svg);
       if (!opt.legend) fig.querySelector(".legend")?.remove();
       blocks.push(fig);
       continue;
     }
     const row = el(doc, "section", "data"), next = on[i + 1];
     row.append(copy(doc, `#panel-${k}`));
-    // al lado, si están seguidas: Posiciones con Casas y, con los elementos en cruz, el Cuadro con los Elementos
+    // al lado, si están seguidas: Posiciones con Casas y el Cuadro con los Elementos
     const pair = (a, b) => (k === a && next === b) || (k === b && next === a);
-    if (pair("pos", "casas") || (opt.elem === "cruz" && pair("stair", "elem"))) { if (k !== "pos" && k !== "casas") row.classList.add("ps-half"); row.classList.add("ps-two"); row.append(copy(doc, `#panel-${next}`)); i++; }
+    if (pair("pos", "casas") || pair("stair", "elem")) { if (k !== "pos" && k !== "casas") row.classList.add("ps-half"); row.classList.add("ps-two"); row.append(copy(doc, `#panel-${next}`)); i++; }
     if (k === "asp" && rowsOf(row).length > 1) setRows(row, rowsOf(row));
     blocks.push(row);
   }
@@ -183,7 +188,17 @@ function build(frame, root, mode, opt, title) {
   const box = () => sheet.firstChild;
   const fits = () => box().scrollHeight <= box().clientHeight + 1;
   newSheet();
-  for (let b of blocks) {
+  for (let i = 0; i < blocks.length; i++) {
+    let b = blocks[i];
+    if (same && b.matches(".wheel-fig")) {                 // mandala y cuadro juntos: el mandala se achica hasta que entren los dos
+      const row = blocks[++i], svg = b.querySelector("#wheel"), used = [...box().children].some((c) => c !== head);
+      if (used) newSheet();
+      box().append(b, row);
+      const over = box().scrollHeight - box().clientHeight;
+      if (over > 0) { size = Math.max(SIZE.min, Math.floor((size - over / 96 * 2.54) * 10 - 0.2) / 10); setSize(svg); }
+      if (fits()) continue;
+      row.remove(); i--; continue;                         // ni así: el cuadro sigue el camino de los demás
+    }
     box().append(b);
     if (fits()) continue;
     const onlyHead = box().childElementCount === 2 && box().firstChild === head;
@@ -203,7 +218,7 @@ function build(frame, root, mode, opt, title) {
     }
   }
   if (opt.color === "bn") toGray(doc, win);
-  return doc.body.childElementCount;
+  return { sheets: doc.body.childElementCount, size };
 }
 
 // ---------- la ventana ----------------------------------------------------
@@ -256,7 +271,8 @@ export function setupPrint({ root, getMode }) {
       const f = shown?.frame;
       if (!f || !dlg.open) return;
       const m = mode(), opt = optOf(m);
-      count = build(f, root, m, opt, title());
+      const made = build(f, root, m, opt, title());
+      count = made.sheets; paintSize(made.size, opt);
       stat.textContent = count === 1 ? "1 hoja A4" : `${count} hojas A4`;
       fit();
     });
@@ -277,14 +293,21 @@ export function setupPrint({ root, getMode }) {
     const m = mode(), o = optOf(m), hasWheel = o.on.includes("wheel");
     const s = o.size ?? autoSize(m, o.on);
     size.value = s; size.disabled = !hasWheel;
-    sizeOut.textContent = `${s.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm`;
+    paintSize(s, o);
+    const both = hasWheel && o.on.includes(TABLE[m]);
+    $("#prdSameRow").hidden = !both; $("#prdSame").checked = together(m, o);
     $("#prdSizeBox").classList.toggle("off", !hasWheel);
-    $("#prdElemBox").hidden = m !== "natal" || !o.on.includes("elem");
     dlg.querySelectorAll("[data-opt]").forEach((b) => b.setAttribute("aria-pressed", String(o[b.dataset.opt] === b.dataset.val)));
     dlg.querySelectorAll("[data-flag]").forEach((i) => { i.checked = o[i.dataset.flag]; });
     $("#prdSubLabel").textContent = m === "natal" ? "Datos de nacimiento" : "Fechas y lugares";
     $("#prdUtcRow").hidden = $("#timeNote").hidden;
     $("#prdLegendRow").hidden = !hasWheel;
+  }
+  /** El tamaño con que sale el mandala (puede ser menos que el elegido, si comparte la hoja con el cuadro). */
+  function paintSize(v, o) {
+    const cm = v.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    sizeOut.textContent = `${cm} cm${together(mode(), o) && v < (o.size ?? 17) ? " (lo que entra)" : ""}`;
+    if (o.size === null) size.value = v;
   }
   const change = (patch) => { const m = mode(); remember(m, { ...optOf(m), ...patch }); note.textContent = ""; sync(); paint(); };
 
@@ -315,7 +338,7 @@ export function setupPrint({ root, getMode }) {
     if (!b) return;
     if (b.dataset.opt) { change({ [b.dataset.opt]: b.dataset.val }); return; }
     const m = mode(), p = b.dataset.preset;
-    change({ on: p === "wheel" ? ["wheel"] : p === "all" ? ids(m) : ["wheel", TABLE[m]], size: null });
+    change({ on: p === "wheel" ? ["wheel"] : p === "all" ? ids(m) : ["wheel", TABLE[m]], size: null, same: null });
     controls();
   });
   $("#prdClose").addEventListener("click", () => dlg.close());
@@ -325,6 +348,7 @@ export function setupPrint({ root, getMode }) {
     remember(m, factory(m)); note.textContent = ""; controls(); paint();
   });
   inTitle.addEventListener("input", () => { custom = { of: pageTitle(), text: inTitle.value.trim() }; paint(); });
+  $("#prdSame").addEventListener("change", (e) => change({ same: e.target.checked }));
   size.addEventListener("input", () => change({ size: +size.value }));
   dlg.querySelectorAll("[data-flag]").forEach((i) => i.addEventListener("change", () => change({ [i.dataset.flag]: i.checked })));
   list.addEventListener("change", (e) => {
