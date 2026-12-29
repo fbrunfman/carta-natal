@@ -414,7 +414,7 @@
 
       <section class="data" aria-label="Datos de la carta">
         <div class="tabs" role="tablist" aria-label="Tablas">
-          <button role="tab" id="tab-stair" data-modes="natal" aria-controls="panel-stair" aria-selected="true" title="Cuadro de aspectos">Cuadro</button>
+          <button role="tab" id="tab-stair" data-modes="natal" aria-controls="panel-stair" aria-selected="true" title="Matriz de aspectos">Matriz</button>
           <button role="tab" id="tab-pos" data-modes="natal" aria-controls="panel-pos" aria-selected="false" tabindex="-1">Posiciones</button>
           <button role="tab" id="tab-casas" data-modes="natal" aria-controls="panel-casas" aria-selected="false" tabindex="-1">Casas</button>
           <button role="tab" id="tab-viajes" data-modes="natal" aria-controls="panel-viajes" aria-selected="false" tabindex="-1">Viajes</button>
@@ -424,7 +424,7 @@
           <button role="tab" id="tab-elem" data-modes="natal" aria-controls="panel-elem" aria-selected="false" tabindex="-1">Elementos</button>
           <button role="tab" id="tab-notas" data-modes="natal" aria-controls="panel-notas" aria-selected="false" tabindex="-1">Notas</button>
           <button role="tab" id="tab-cal" data-modes="transit" aria-controls="panel-cal" aria-selected="false" tabindex="-1" hidden>Calendario</button>
-          <button role="tab" id="tab-grid" data-modes="transit syn" aria-controls="panel-grid" aria-selected="false" tabindex="-1" hidden title="Cuadro de aspectos">Cuadro</button>
+          <button role="tab" id="tab-grid" data-modes="transit syn" aria-controls="panel-grid" aria-selected="false" tabindex="-1" hidden title="Matriz de aspectos">Matriz</button>
           <button role="tab" id="tab-over" data-modes="syn" aria-controls="panel-over" aria-selected="false" tabindex="-1" hidden>Superposición</button>
         </div>
 
@@ -449,10 +449,14 @@
           <div id="aspTable"></div>
         </div>
         <div id="panel-stair" role="tabpanel" aria-labelledby="tab-stair" hidden>
+          <div class="orb-row">
           <div class="seg orb" role="group" aria-label="Orbe máximo">
             <button type="button" data-orb="1">Hasta 1°</button>
             <button type="button" data-orb="3">Hasta 3°</button>
             <button type="button" data-orb="99" aria-pressed="true">Todos</button>
+          </div>
+          <button type="button" class="orb-i" aria-label="Cómo leer la matriz" title="Cómo leer la matriz" aria-expanded="false" aria-controls="orbTip-stair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v6"/><path d="M12 7.2v.1"/></svg></button>
+          <div class="orb-tip" id="orbTip-stair" role="note" hidden></div>
           </div>
           <div id="stairTable"></div>
         </div>
@@ -480,10 +484,14 @@
           <div id="calTable"></div>
         </div>
         <div id="panel-grid" role="tabpanel" aria-labelledby="tab-grid" hidden>
+          <div class="orb-row">
           <div class="seg orb" role="group" aria-label="Orbe máximo">
             <button type="button" data-orb="1">Hasta 1°</button>
             <button type="button" data-orb="3">Hasta 3°</button>
             <button type="button" data-orb="99" aria-pressed="true">Todos</button>
+          </div>
+          <button type="button" class="orb-i" aria-label="Cómo leer la matriz" title="Cómo leer la matriz" aria-expanded="false" aria-controls="orbTip-grid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v6"/><path d="M12 7.2v.1"/></svg></button>
+          <div class="orb-tip" id="orbTip-grid" role="note" hidden></div>
           </div>
           <div id="gridTable"></div>
         </div>
@@ -724,7 +732,7 @@
         <h3 class="prd-h">Qué va, y en qué orden</h3>
         <div class="home-chips" role="group" aria-label="Atajos">
           <button type="button" class="home-chip" data-preset="wheel">Solo el mandala</button>
-          <button type="button" class="home-chip" data-preset="cuadro">Mandala y cuadro</button>
+          <button type="button" class="home-chip" data-preset="cuadro">Mandala y matriz</button>
           <button type="button" class="home-chip" data-preset="all">Todo</button>
         </div>
         <ul class="prd-list" id="prdList"></ul>
@@ -733,7 +741,7 @@
       <section id="prdSizeBox">
         <div class="prd-h prd-hrow"><label for="prdSize">Tamaño del mandala</label><output id="prdSizeOut" for="prdSize"></output></div>
         <input type="range" id="prdSize" min="7" max="18.6" step="0.1">
-        <label class="prd-sw" id="prdSameRow"><span>Con el cuadro en la misma hoja</span><input type="checkbox" role="switch" id="prdSame"></label>
+        <label class="prd-sw" id="prdSameRow"><span>Con la matriz en la misma hoja</span><input type="checkbox" role="switch" id="prdSame"></label>
       </section>
       <section>
         <h3 class="prd-h">Color</h3>
@@ -976,7 +984,7 @@
           <div class="cfg-head"><h3 class="sub">Aspectos que se muestran</h3></div>
           <div class="asp-toggles" id="cfgAsp" role="group" aria-label="Aspectos que se muestran"></div>
           <details class="how"><summary>¿Cómo funciona?</summary>
-            <p class="fine">Tocá un aspecto para sacarlo o volver a ponerlo. Los apagados no se ven en la rueda, las listas, el cuadro ni el calendario.</p>
+            <p class="fine">Tocá un aspecto para sacarlo o volver a ponerlo. Los apagados no se ven en la rueda, las listas, la matriz ni el calendario.</p>
           </details>
           <div class="cfg-head"><h3 class="sub">Orbes</h3></div>
           <div class="orb-wrap"><table class="orb-table" id="cfgOrbAsp"></table></div>

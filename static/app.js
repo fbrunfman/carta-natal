@@ -1,6 +1,6 @@
 import { SIGNS, signHTML, BODY, ASPECT, split, fmtPos, fmtOrb, orbCode, mark, glyphHTML, badge, esc, setClassic, setCuspRing } from "./astro-data.js";
 import { renderWheel } from "./wheel.js";
-import { stairHTML, ORB_LEGEND, STAIR_HINT } from "./stair.js";
+import { stairHTML, ORB_LEGEND } from "./stair.js";
 import { elementsHTML } from "./elements.js";
 import { createSaved } from "./saved.js";
 import { charts, compute, config, isPublic, imagesOn, images } from "./api.js";
@@ -1563,7 +1563,7 @@ function renderGrid() {
     }
     html += "</tr>";
   }
-  el.innerHTML = html + "</tbody></table>" + ORB_LEGEND;
+  el.innerHTML = html + "</tbody></table>";
   armAspects();
 }
 
@@ -3261,12 +3261,12 @@ for (const sel of ["#aspTable", "#gridTable", "#stairTable"]) {
     if (wheel) wheel.pair(el.dataset.a, el.dataset.b);
     const info = $("#stairInfo");
     // con el dedo no hay «pasar por encima»: cambiar el texto de acá mueve la página justo cuando se toca y el toque cae en otro lado
-    if (sel === "#stairTable" && info && !matchMedia("(hover: none)").matches) { if (el.dataset.info) info.textContent = el.dataset.info; else info.innerHTML = STAIR_HINT; }
+    if (sel === "#stairTable" && info && !matchMedia("(hover: none)").matches) { info.textContent = el.dataset.info || ""; }
   });
   $(sel).addEventListener("mouseleave", () => {
     wheel?.leave();
     const info = $("#stairInfo");
-    if (info) info.innerHTML = STAIR_HINT;
+    if (info) info.textContent = "";
   });
 }
 
@@ -3286,9 +3286,21 @@ function stairCross(cell) {
 $("#stairTable").addEventListener("mouseover", (e) => stairCross(e.target.closest(".sc.hit")));
 $("#stairTable").addEventListener("mouseleave", () => stairCross(null));
 
+// el botón de información de la matriz: cómo se leen los orbes
+function orbTip(btn, on) {
+  const tip = btn.nextElementSibling;
+  if (on && !tip.innerHTML) tip.innerHTML = ORB_LEGEND;
+  tip.hidden = !on;
+  btn.setAttribute("aria-expanded", String(on));
+}
+const orbBtns = [...document.querySelectorAll(".orb-i")];
+orbBtns.forEach((b) => b.addEventListener("click", () => orbTip(b, b.getAttribute("aria-expanded") !== "true")));
+document.addEventListener("pointerdown", (e) => { for (const b of orbBtns) if (!b.parentNode.contains(e.target)) orbTip(b, false); });
+document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; for (const b of orbBtns) if (b.getAttribute("aria-expanded") === "true") { e.preventDefault(); orbTip(b, false); b.focus(); } });
+
 // ---------- pestañas, modos y filtro -------------------------------------
 const tabs = [...document.querySelectorAll("[role=tab]")];
-const lastTab = { natal: "tab-stair", transit: "tab-sum", syn: "tab-asp" };    // en la carta natal se abre en el Cuadro
+const lastTab = { natal: "tab-stair", transit: "tab-sum", syn: "tab-asp" };    // en la carta natal se abre en la Matriz
 // (la de Notas no va en la fila: se abre con el botón «Notas» de arriba, o desde el botón flotante en el celular)
 const NOTIME_TABS = new Set(["tab-casas", "tab-viajes", "tab-over"]);
 const visibleTabs = () => tabs.filter((t) => t.id !== "tab-notas" && t.dataset.modes.split(" ").includes(mode) &&

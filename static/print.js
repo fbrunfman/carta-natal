@@ -10,9 +10,9 @@ const KEY = "carta:print";
 
 // Las partes de cada vista: [id del panel sin «panel-», nombre]. «wheel» es el mandala.
 const PARTS = {
-  natal: [["wheel", "Mandala"], ["pos", "Posiciones"], ["casas", "Casas"], ["stair", "Cuadro de aspectos"], ["elem", "Elementos"], ["asp", "Aspectos"]],
-  transit: [["wheel", "Mandala"], ["tpos", "Tránsitos"], ["grid", "Cuadro de aspectos"], ["asp", "Aspectos"]],
-  syn: [["wheel", "Mandala"], ["over", "Superposición"], ["grid", "Cuadro de aspectos"], ["asp", "Aspectos"]],
+  natal: [["wheel", "Mandala"], ["pos", "Posiciones"], ["casas", "Casas"], ["stair", "Matriz de aspectos"], ["elem", "Elementos"], ["asp", "Aspectos"]],
+  transit: [["wheel", "Mandala"], ["tpos", "Tránsitos"], ["grid", "Matriz de aspectos"], ["asp", "Aspectos"]],
+  syn: [["wheel", "Mandala"], ["over", "Superposición"], ["grid", "Matriz de aspectos"], ["asp", "Aspectos"]],
 };
 const ids = (m) => PARTS[m].map(([k]) => k);
 const FIRST = { natal: ids("natal"), transit: ["wheel", "tpos"], syn: ["wheel", "over"] };     // lo que sale la primera vez
@@ -99,7 +99,7 @@ function copy(doc, sel) {
   if (!src) return null;
   const c = doc.importNode(src, true);
   c.hidden = false; c.removeAttribute("style");
-  c.querySelectorAll("button, .seg.orb, .wz, .wf-head").forEach((b) => b.remove());
+  c.querySelectorAll("button, .orb-row, .seg.orb, .wz, .wf-head").forEach((b) => b.remove());
   return c;
 }
 
@@ -174,7 +174,7 @@ function build(frame, root, mode, opt, title) {
     }
     const row = el(doc, "section", "data"), next = on[i + 1];
     row.append(copy(doc, `#panel-${k}`));
-    // al lado, si están seguidas: Posiciones con Casas y el Cuadro con los Elementos
+    // al lado, si están seguidas: Posiciones con Casas y la Matriz con los Elementos
     const pair = (a, b) => (k === a && next === b) || (k === b && next === a);
     if (pair("pos", "casas") || pair("stair", "elem")) { if (k !== "pos" && k !== "casas") row.classList.add("ps-half"); row.classList.add("ps-two"); row.append(copy(doc, `#panel-${next}`)); i++; }
     if (k === "asp" && rowsOf(row).length > 1) setRows(row, rowsOf(row));

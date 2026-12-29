@@ -197,7 +197,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     rincón de abajo a la izquierda). El tope de la rueda es 1100 px. `fitWheel` pone `data-headrow` en `<html>`. Sin el
     anillo de las cúspides, **la línea de cada casa sigue un poco por fuera del zodíaco** hasta su grado (`.cusp-x`), así se
     ve que ese grado es el de la cúspide; el **MC y el IC** van siempre con el grado del lado de la rueda y el rótulo más
-    afuera, separados del mandala. **El cuadro de aspectos** resalta, al pasar el cursor por una celda, su fila, su columna y
+    afuera, separados del mandala. **La matriz de aspectos** resalta, al pasar el cursor por una celda, su fila, su columna y
     los dos planetas de la diagonal; los símbolos y los orbes crecen con el ancho. Arriba, **tres niveles**: Natal /
     Tránsitos / Sinastría más grandes; Entre casas, Viajes y Mover la hora como botones secundarios (en pergamino, sin
     relleno); Notas e Imprimir solo con ícono, separados por una rayita (Notas con su numerito). En pergamino, la pestaña
@@ -255,7 +255,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
 - Sistemas de casas: Placidus, Koch, Porfirio, Regiomontano, Campanus, iguales y signos enteros (en Configuración).
 - **Aspectos entre planetas** (conjunción 0°, oposición 180°, trígono 120°, cuadratura 90°, sextil 60°, semicuadratura 45°,
   sesquicuadratura 135° y quincuncio 150°) con orbe y fase aplicativa o separativa. **El Ascendente y el Medio Cielo no
-  forman aspectos**: no aparecen en ninguna lista, cuadro, cuadrícula, calendario ni línea de la rueda (siguen en las
+  forman aspectos**: no aparecen en ninguna lista, matriz, cuadrícula, calendario ni línea de la rueda (siguen en las
   posiciones, las casas y el mandala, y se pueden tocar para leer su signo). El orbe máximo sale de esta tabla, por grupo
   de planetas y tipo de aspecto; **entre dos cuerpos de grupos distintos manda el orbe mayor** (Sol con Neptuno: el del Sol):
 
@@ -371,7 +371,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   Los tres aspectos menores (45°, 135° y 150°) llevan la **raya punteada**, aunque la semi y la sesquicuadratura sean rojas.
   El símbolo de la sesquicuadratura es un cuadrado con la semicuadratura (∠) cruzándole la base. Al resaltar un planeta quedan a pleno los de sus rayas y
   el resto se atenúa, y las etiquetas de orbe se acomodan para no taparlos. Son íconos vectoriales (`ASPECT_SVG` en
-  `glyphs.js`), así que se ven igual en todas las fuentes; los usan también la lista de Aspectos, el Cuadro, la cuadrícula,
+  `glyphs.js`), así que se ven igual en todas las fuentes; los usan también la lista de Aspectos, la Matriz, la cuadrícula,
   el calendario, los botones de Configuración y las ventanas de lectura. El estilo **Clásico** también los usa para los
   aspectos (lo que cambia entre estilos son los signos y los planetas).
 - **Conjunciones en la rueda**: no llevan raya (sería un punto). En su lugar va un **circulito rojo** en el punto medio
@@ -469,13 +469,13 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     la rueda entera.
 - **Qué aspectos se ven** (Configuración → *Aspectos*): ocho botones, uno por tipo (conjunción, oposición, trígono,
   cuadratura, sextil, semicuadratura, sesquicuadratura y quincuncio). Apagar uno lo saca de **la rueda** (rayas, símbolos y circulitos),
-  **la lista de Aspectos**, **el Cuadro y la cuadrícula**, **los aspectos de tránsitos y sinastría** y **el calendario de
+  **la lista de Aspectos**, **la Matriz y la cuadrícula**, **los aspectos de tránsitos y sinastría** y **el calendario de
   aspectos exactos**; volver a prenderlo los trae de vuelta. Es solo de la vista: el cálculo no cambia, y «Tránsitos
   destacados» y «Próximamente» (que buscan sus propios aspectos cerrados) no se filtran. Se recuerda en el navegador
   (`aspOff` dentro de `carta:cfg`) y «Restablecer» los prende todos.
-- **Cuadro** (pestaña en las tres vistas; en la carta natal es la **primera** y la que se abre): los aspectos en escalera, con cada planeta como un círculo de
+- **Matriz** (antes «Cuadro»; pestaña en las tres vistas; en la carta natal es la **primera** y la que se abre): los aspectos en escalera, con cada planeta como un círculo de
   color en la diagonal y, en cada celda, el **símbolo del aspecto con su orbe debajo**, como `0S41` o `3A49`
-  (grados, **A** aplicativo o **S** separativo, minutos; la clave se explica abajo del Cuadro, solo en pantalla). Las celdas vacías son pares sin aspecto. Natal: todos contra todos
+  (grados, **A** aplicativo o **S** separativo, minutos; la clave se explica en el botón de información, arriba a la derecha). Las celdas vacías son pares sin aspecto. Natal: todos contra todos
   (sin Ascendente ni Medio Cielo). Tránsitos y sinastría: filas = la carta de adentro, columnas = la de
   afuera. En tránsitos y sinastría la **cuadrícula** de aspectos lleva el mismo símbolo y orbe en cada celda. Al pasar el cursor se ve el orbe y la fase completos, y la rueda resalta el par y muestra su orbe sobre la línea. En el
   celular o la tablet, donde no hay cursor, se toca la celda y se abre la ventana del aspecto.
@@ -494,7 +494,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   botones con nombre abajo, centrados; con nombre desde 1280 px, antes solo el ícono), el nombre en grande arriba de la
   rueda («Pepe · Carta natal», `#parchTitle`), la rueda y las tablas en cuadros de pergamino con doble filete dorado y
   adornos en las esquinas, la banda de los signos en **acuarela** (el filtro `#wcTex` que pone wheel.js), todo en Garamond
-  y el cuadro de aspectos con grilla y el orbe como «6°49′» (aplicativo o separativo al pasar el cursor). Al elegirlo se
+  y la matriz de aspectos con grilla y el orbe como «6°49′» (aplicativo o separativo al pasar el cursor). Al elegirlo se
   apaga el anillo de las cúspides (los grados quedan afuera de la rueda, como en el diseño), el cielo de hoy pasa a
   **Ilustrado** y las notas a la letra **«Pluma (antigua)»** (IM Fell English Italic, en `static/fonts`); al volver a
   **Moderno**, el cielo de hoy pasa a **Simple** y las notas, si estaban en «Pluma», a Avenir Next. Todo se puede volver a cambiar. La barra de la carta va en **una fila**, como en el estilo moderno (sin la constelación). En vez del
@@ -557,13 +557,13 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   controles al costado (en el celular, abajo). Cada cambio se ve al instante:
   - **Título**: el de la hoja; no cambia el nombre de la carta, y vuelve al de siempre al pasar a otra carta.
   - **Qué va, y en qué orden**: cada parte se prende o se apaga y se arrastra de los puntitos (o con las flechas del
-    teclado). Natal: Mandala, Posiciones, Casas, Cuadro de aspectos, Elementos y Aspectos; tránsitos: Mandala, Tránsitos,
-    Cuadro y Aspectos; sinastría: Mandala, Superposición, Cuadro y Aspectos. Posiciones y Casas seguidas van una al lado
-    de la otra. Atajos: **Solo el mandala**, **Mandala y cuadro** (los dos en una hoja) y **Todo** (la natal, dos hojas).
+    teclado). Natal: Mandala, Posiciones, Casas, Matriz de aspectos, Elementos y Aspectos; tránsitos: Mandala, Tránsitos,
+    Matriz y Aspectos; sinastría: Mandala, Superposición, Matriz y Aspectos. Posiciones y Casas seguidas van una al lado
+    de la otra. Atajos: **Solo el mandala**, **Mandala y matriz** (los dos en una hoja) y **Todo** (la natal, dos hojas).
   - **Tamaño del mandala**, de 7 a 18,6 cm; lo que no entra pasa a la hoja siguiente. Si no se toca, lo elige la app.
-    **«Con el cuadro en la misma hoja»** pone el cuadro debajo del mandala y achica el mandala lo justo para que entren (prendido solo cuando van
+    **«Con la matriz en la misma hoja»** pone la matriz debajo del mandala y achica el mandala lo justo para que entren (prendido solo cuando van
     nada más que esos dos).
-  - Los **Elementos** salen en la misma tabla de dos por dos de la app; si van junto al Cuadro de aspectos (de fábrica), al lado.
+  - Los **Elementos** salen en la misma tabla de dos por dos de la app; si van junto a la Matriz de aspectos (de fábrica), al lado.
   - **Color o blanco y negro** (la banda de los signos en blanco, para no gastar tinta; líneas y letras siguen nítidas).
   - **Detalles**: datos de nacimiento, hora UTC y referencias de las líneas.
   Se recuerda por vista (menos el título), y Ctrl/Cmd + P imprime eso mismo sin abrir la vista previa. Después se abre la
@@ -651,7 +651,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   - **Datos**: el zodíaco y el cálculo (en tu computadora, con Swiss Ephemeris), dónde se guardan las cartas y
     **Exportar / Importar cartas**.
   - *Interpretación*: **ya no está** (ver «Cosas apagadas a pedido»). La app queda siempre en «solo datos»: sin la
-    ventana de lectura al tocar un planeta (rueda, tablas y Elementos) ni la de los aspectos (lista, Cuadro y cuadrícula;
+    ventana de lectura al tocar un planeta (rueda, tablas y Elementos) ni la de los aspectos (lista, Matriz y cuadrícula;
     ahí los aspectos dejan de ser tocables), sin los temas de las casas (profecciones y «Próximamente»), sin los textos de
     los tránsitos destacados, sin las pistas de «tocá un planeta…» y sin el poema de la Luna. Quedan las posiciones, casas,
     aspectos, orbes, fechas y horas.
@@ -673,7 +673,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   - *retrogradación*, con una aclaración en Urano, Neptuno y Plutón, donde es un estado muy frecuente.
   En **tránsitos** y **sinastría** el planeta del anillo exterior se lee igual (signo, casa de la carta de adentro y
   aspectos a esa carta) y el de adentro agrega los aspectos que recibe del anillo exterior.
-- **Lectura de un aspecto** *(apagada a pedido; el código sigue)*: tocá un aspecto en la lista de Aspectos, en el Cuadro o en la cuadrícula (natal, tránsitos
+- **Lectura de un aspecto** *(apagada a pedido; el código sigue)*: tocá un aspecto en la lista de Aspectos, en la Matriz o en la cuadrícula (natal, tránsitos
   y sinastría; con el teclado, Enter o espacio sobre la celda o la fila) y se abre una ventana. La cabecera lleva los
   dos planetas con el símbolo del aspecto, su nombre, el orbe y si es aplicativo o separativo. Debajo:
   - *Los dos puntos*: dónde está cada uno (signo, casa y, en tránsitos y sinastría, de quién es: «tránsito», «natal» o el
@@ -920,7 +920,7 @@ static/           interfaz
   print.js                          la vista previa de impresión: arma y reparte las hojas A4 (sus estilos, en el @media print de style.css)
   summary.js                        pestaña Resumen: profecciones, tránsitos destacados y próximamente
   planet-dialog.js                  ventana de lectura que se abre al tocar un planeta
-  aspect-dialog.js                  ventana que explica un aspecto (se abre al tocarlo en la lista, el Cuadro o la cuadrícula)
+  aspect-dialog.js                  ventana que explica un aspecto (se abre al tocarlo en la lista, la Matriz o la cuadrícula)
   reading.js                        qué muestran esas ventanas según la vista (natal, tránsitos, sinastría): subjectFor (planeta) y aspectFor (aspecto)
   interp.js                         junta los textos: signo, casa, dignidades, aspectos
   interp-signs.js, interp-houses.js, interp-aspects.js   los textos de interpretación (editables)
@@ -935,7 +935,7 @@ static/           interfaz
   local-charts.js                   cartas guardadas en el navegador (versión pública), exportar e importar
                                     (en la versión local lo hace el servidor: POST /api/charts/import)
   defaults-local.js                 tu carta de arranque en la versión local (si lo borrás, el formulario arranca vacío)
-  stair.js                          cuadro de aspectos en escalera
+  stair.js                          matriz de aspectos en escalera
   elements.js                       balance de elementos y regente del Ascendente (moderno)
   moon.js                           la Luna del inicio, el calendario lunar: grilla del mes, íconos de fase
   sky.js                            el mapa del inicio: signos alrededor, Sol, Luna y planetas en su lugar sin encimarse (sin DOM: se prueba con node)

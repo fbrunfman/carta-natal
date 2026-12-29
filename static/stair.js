@@ -1,4 +1,4 @@
-// Cuadro de aspectos en escalera: cada planeta es un círculo en la diagonal y, a su izquierda, un símbolo
+// Matriz de aspectos en escalera: cada planeta es un círculo en la diagonal y, a su izquierda, un símbolo
 // por cada aspecto que forma con los anteriores. Sin DOM: devuelve HTML (también se puede probar en node).
 import { ASPECT, BODY, badge, esc, fmtOrb, orbCode } from "./astro-data.js";
 
@@ -9,11 +9,12 @@ export function aspectText(a) {
   return `${BODY[a.a].name} ${ASPECT[a.type].name.toLowerCase()} ${BODY[a.b].name} · orbe ${fmtOrb(a.orb)}${phaseText(a)}`;
 }
 
-/** Pista debajo del cuadro; lo de leer el significado solo se ve si las lecturas están prendidas (clase .interp). */
-export const STAIR_HINT = `Pasá el cursor por un aspecto para ver el orbe<span class="interp">; tocalo para leer qué significa</span>.`;
-
-/** Cómo se lee el orbe que va en cada celda (grados, A o S, minutos). */
-export const ORB_LEGEND = `<p class="fine tight orb-legend2">El número de cada celda es el orbe, en grados y minutos; si se acerca al exacto (aplicativo) o se aleja (separativo) se ve al pasar el cursor.</p><p class="fine tight orb-legend">El número de cada celda es el orbe: grados, <strong>A</strong> (aplicativo: se acerca al exacto) o <strong>S</strong> (separativo: se aleja) y minutos. Por ejemplo, <strong>0S41</strong> = 0°41′ separativo.</p>`;
+/** Cómo se lee la matriz: va en el botón de información (en pergamino el orbe se escribe distinto y tiene su propio texto). */
+export const ORB_LEGEND = `<strong class="orb-tip-h">Cómo leer la matriz</strong>` +
+  `<div class="orb-legend"><p>Cada celda muestra el aspecto y su orbe: grados, una letra y minutos.</p>` +
+  `<p><strong>A</strong> · aplicativo: se acerca al exacto.<br><strong>S</strong> · separativo: se aleja.</p>` +
+  `<p class="orb-tip-ex"><strong>1S28</strong> 1°28′, separativo</p></div>` +
+  `<div class="orb-legend2"><p>El número de cada celda es el orbe, en grados y minutos. Si se acerca al exacto (aplicativo) o se aleja (separativo) se ve al pasar el cursor.</p></div>`;
 
 /**
  * @param chart carta natal ({bodies, aspects})
@@ -28,7 +29,7 @@ export function stairHTML(chart, orbMax) {
     found.set(`${a.b}|${a.a}`, a);
   }
 
-  let html = `<div class="stair" style="--n:${ids.length}" role="table" aria-label="Cuadro de aspectos">`;
+  let html = `<div class="stair" style="--n:${ids.length}" role="table" aria-label="Matriz de aspectos">`;
   ids.forEach((row, i) => {
     html += `<div class="srow" role="row">`;
     for (let j = 0; j < i; j++) {
@@ -41,5 +42,5 @@ export function stairHTML(chart, orbMax) {
     }
     html += `<div class="sc diag" role="columnheader">${badge(row)}</div></div>`;
   });
-  return html + `</div><p class="fine tight" id="stairInfo" aria-live="polite">${STAIR_HINT}</p>` + ORB_LEGEND;
+  return html + `</div><p class="fine tight" id="stairInfo" aria-live="polite"></p>`;
 }
