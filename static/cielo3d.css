@@ -23,6 +23,13 @@
 .sky3d .s3-follow[aria-pressed="true"] { background: var(--accent-2); border-color: var(--accent-2); color: var(--accent-ink); }
 .s3-zoom { position: absolute; z-index: 1; right: 0; bottom: 12px; display: grid; padding: 3px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--surface); pointer-events: auto; transition: opacity .3s; }
 .s3-step { position: absolute; left: 0; right: 0; bottom: -46px; margin: 0; text-align: center; font-size: calc(17px * var(--fs)); font-weight: 600; text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg); }
+/* «Ver el giro de un día»: el botón, arriba; lo que se va viendo, abajo de la esfera */
+.s3-tcap { position: absolute; left: 0; right: 0; bottom: 8px; width: fit-content; max-width: min(100% - 130px, 44em); margin: 0 auto; text-align: center; font-size: calc(15px * var(--fs)); line-height: 1.35; text-shadow: 0 0 5px var(--bg), 0 0 5px var(--bg); }
+.s3-tcap:empty { display: none; }
+.sky3d .s3-tgo { min-height: 38px; padding: 0 15px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--surface); font-size: calc(14px * var(--fs)); white-space: pre; pointer-events: auto; }
+.sky3d .s3-tgo:hover { background: var(--hover); }
+.sky3d .s3-tgo[aria-pressed="true"] { background: var(--accent-2); border-color: var(--accent-2); color: var(--accent-ink); }
+.s3-moving .s3-tcap { opacity: 0; }
 .s3-bar, .s3-panel { position: relative; background: var(--surface); border: 1px solid var(--line); pointer-events: auto; transition: opacity .3s; }
 .s3-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; }
 .sky3d button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
@@ -112,6 +119,7 @@
   .s3-view { margin-top: 44px; }
   .s3-top { top: -38px; }
   .sky3d .s3-follow { width: 42px; min-height: 42px; padding: 0; justify-content: center; }
+  .sky3d .s3-tgo { min-height: 42px; } .s3-tcap { bottom: 2px; font-size: calc(13px * var(--fs)); max-width: calc(100% - 108px); }
   .s3-follow span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .s3-panel { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-width: 1px 0 0; }
   .s3-tabs { margin-top: 6px; }
@@ -129,7 +137,7 @@
 .sky3d-home .s3-view { margin: 0; }
 .sky3d-home .s3-top { top: 12px; }
 .sky3d-home .s3-zoom { top: 12px; bottom: auto; }
-.sky3d-home :is([aria-label="Vista"], .s3-speed, .s3-panel header button, .s3-epoch, .s3-tabs, .s3-chart, .s3-lat, .s3-asc, #h3-capas, #h3-ang, #h3-guia) { display: none !important; }
+.sky3d-home :is(.s3-tgo, .s3-tcap, [aria-label="Vista"], .s3-speed, .s3-panel header button, .s3-epoch, .s3-tabs, .s3-chart, .s3-lat, .s3-asc, #h3-capas, #h3-ang, #h3-guia) { display: none !important; }
 .sky3d-home :is(.s3-seg, .s3-zoom, .s3-bar) { color: var(--ink); }
 .sky3d-home .s3-panel { display: block; padding: 14px 2px 0; border: 0; background: none; }
 .sky3d-home .s3-panel h3 { font-size: calc(17px * var(--fs)); }
@@ -159,3 +167,4 @@
   .sky3d-home .s3-main { height: 420px; padding: 0 8px 8px; }
 }
 @media print { .sky3d { display: none; } }
+@media (max-width: 640px) { .s3-tgo span { display: none; } }

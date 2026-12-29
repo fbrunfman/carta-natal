@@ -93,7 +93,8 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     <div class="s3-main">
       <div class="s3-view"><div class="s3-top"><div class="s3-seg" role="group" aria-label="Vista"><button type="button" data-view="sphere">Esfera</button><button type="button" data-view="horizon">Horizonte</button></div>
         <div class="s3-seg s3-rose" role="group" aria-label="Hacia dónde mirar" hidden>${DIRS.map(([c, a, n]) => `<button type="button" data-az="${a}" aria-label="Mirar al ${n}" title="Mirar al ${n}">${c}</button>`).join("")}</div>
-        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button></div><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p></div>
+        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button><button type="button" class="s3-tgo" title="El aro de signos da una vuelta entera y deja su rastro" hidden></button></div><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p>
+        <p class="s3-tcap" aria-live="polite"></p></div>
       <div class="s3-bar">
         <button type="button" class="s3-ib" data-play="-1" aria-label="Retroceder el tiempo" title="Retroceder el tiempo" aria-pressed="false"></button>
         <button type="button" class="s3-ib s3-go" data-play="1" aria-label="Avanzar el tiempo" title="Avanzar el tiempo" aria-pressed="false"></button>
@@ -169,7 +170,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     clearTimeout(settle);
     const my = ++seq;
     settle = setTimeout(async () => {
-      if (!open || play || guide === 1 || Math.round(t) === 0) return;
+      if (!open || play || turn || guide === 1 || Math.round(t) === 0) return;
       const when = at();
       try {
         const c = await (epoch === "now" ? hooks.fetchUTC(dateOf(when)) : hooks.fetchAt(when));
@@ -182,6 +183,41 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     }, 450);
   }
   const ms = (w) => { const [y, mo, d] = w.date.split("-").map(Number), [h, i] = w.time.split(":").map(Number); const x = new Date(0); x.setUTCFullYear(y, mo - 1, d); x.setUTCHours(h, i); return x.getTime(); };
+  // ---------- «Ver el giro de un día»: la cámara quieta, y el aro de signos deja su rastro, una línea por hora ----------
+  const TURN = 360 / SIDEREAL, TURN_RATE = 60;             // una vuelta del cielo, en minutos de reloj; y cuántos pasan por segundo
+  let turn = null;                                        // { t0, armc: dónde arrancó, keep: lo que había antes, follow, live }
+  const swept = () => clamp(t - turn.t0, 0, TURN);
+  const TURN_TXT = [[0, "El aro de signos gira con todo el cielo: una vuelta por día."],
+    [0.3, "Va inclinado 23° respecto del ecuador: por eso se bambolea."],
+    [0.62, "0° de Cáncer dibuja el borde norte de la franja; 0° de Capricornio, el sur."],
+    [1, "Esta es la franja que barre en un día. Arrastrala para girarla."]];
+  function paintTurn() {
+    if (mini) return;
+    const b = q(".s3-tgo"); b.hidden = view !== "sphere" || guide >= 0; b.setAttribute("aria-pressed", String(!!turn));
+    const w = turn ? `Salir<span> del giro</span>` : `Ver <span>el </span>giro<span> de un día</span>`; if (b.dataset.w !== w) { b.dataset.w = w; b.innerHTML = w; }
+    let c = ""; if (turn) { const u = swept() / TURN + 1e-6; for (const [a, x] of TURN_TXT) if (u >= a) c = x; }
+    setText(q(".s3-tcap"), c);
+  }
+  function startTurn() {
+    if (busy || turn || !base) return;
+    if (guide >= 0) selectTab(q("#s3tab-capas"));
+    if (play) { play = 0; }
+    clearTimeout(settle); seq++; latTo = null; sel = null; paintSel();
+    turn = { t0: t, armc: armcNow(), keep: { ...on }, follow: followOn, live };
+    live = false; followOn = false; tilt = { x: 0, y: 0 };
+    Object.assign(on, { ecliptic: true, horizon: true, equator: true, axis: true, meridian: false, planets: false, houses: false, sunpath: false });
+    paintLayers(); paintFollow(); spot = null;             // (la esfera se achica un poco: abajo va el texto)
+    if (still()) t = turn.t0 + TURN; else play = 1;
+    paintPlay(); paintTurn(); paint(); need();
+  }
+  /** Sale del giro: vuelven las capas, la cámara y la hora que había. */
+  function endTurn() {
+    if (!turn) return;
+    const was = turn; turn = null; play = 0;
+    Object.assign(on, was.keep); followOn = was.follow; live = was.live;
+    t = live && epoch === "now" ? sinceBase() : was.t0;
+    spot = null; paintLayers(); paintFollow(); paintPlay(); paintTurn(); paint(); need();
+  }
   const minutesBetween = (a, b) => (ms(b) - ms(a)) / 60000;
 
   // ---------- colores: los de la app y los de la rueda ----------
@@ -279,7 +315,8 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     if (spot) return spot;
     const b = box.getBoundingClientRect(), v = q(".s3-view").getBoundingClientRect();
     const mn = q(".s3-main").getBoundingClientRect();
-    return spot = { VW: mn.width, VH: mn.height, horizon: v.top - b.top + v.height * (mini ? 0.88 : 0.76), W: box.clientWidth, H: mini ? mn.height : box.clientHeight, x: v.left - b.left + v.width / 2, y: v.top - b.top + v.height / 2 + 2, S: Math.max(70, Math.min(v.width - 84, v.height - 70) / 2) };
+    const cap = turn ? 42 : 0;
+    return spot = { VW: mn.width, VH: mn.height, horizon: v.top - b.top + v.height * (mini ? 0.88 : 0.76), W: box.clientWidth, H: mini ? mn.height : box.clientHeight, x: v.left - b.left + v.width / 2, y: v.top - b.top + (v.height - cap) / 2 + 2, S: Math.max(70, Math.min(v.width - 84, v.height - 70 - cap) / 2) };
   }
   /** Dónde está la rueda en la pantalla (con el zoom y el tamaño que tenga): centro y radio del zodíaco. */
   function wheelAt() {
@@ -360,6 +397,17 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       if (on.axis) for (const z of [1, -1]) {
         const v = eqv(0, 90 * z), a = pr(mul(v, EARTH)), b = pr(mul(v, 1.04));
         add(mul(v, 0.6), () => { seg(a, b, css3(pal.ink), sel === "axis" ? 2.6 : 1.4, local * dim("axis") * (v[2] < 0 ? 0.5 : 0.9), v[2] < 0 ? [3, 4] : null); text(z > 0 ? "Polo Norte celeste" : "Polo Sur celeste", pr(mul(v, 1.13)), 11.5, css3(pal.ink2), local * dim("axis")); });
+      }
+    }
+
+    if (turn && local > 0) {                              // el rastro del aro: dónde estuvo a cada hora, y los bordes de la franja
+      const sw = swept(), at0 = (lon, min) => toLocal(lon, 0, turn.armc + min * SIDEREAL, lat, eps), gold = css3(mix(pal.sun, pal.bg, 0.12));
+      for (let h = 0; h * 60 <= sw; h++) ring((u) => at0(u * 360, h * 60), gold, 1, local * 0.5, { N: 72, dash: false });
+      const N = Math.max(2, Math.ceil(sw / 12));
+      if (sw > 1) for (const lon of [90, 270]) ring((u) => at0(lon, u * sw), css3(pal.sun), 2.6, local, { N, dash: false });
+      for (const lon of [90, 270]) {
+        const v = ecl(lon, 1.0), p = pr(v), q2 = pr(ecl(lon, 1.12));
+        add(v, () => { g.globalAlpha = local; g.fillStyle = css3(pal.sun); g.strokeStyle = css3(pal.bg); g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 6.5, 0, 7); g.fill(); g.stroke(); text(lon === 90 ? "0° Cáncer" : "0° Capricornio", q2, 12, css3(pal.sun), local * (p[2] < 0 ? 0.65 : 1)); }, 0.25);
       }
     }
 
@@ -465,7 +513,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       const al = clamp((m - 0.45) * 3, 0, 1);
       for (const [a, b] of [[k.asc, k.dsc], [k.mc, k.ic]]) seg(pr(ecl(a, R1)), pr(ecl(b, R1)), css3(pal.ink), 1.3, al * 0.8);
     }
-    for (const id of ANGLES) {
+    for (const id of turn ? ["asc"] : ANGLES) {
       const v = ecl(k[id]), p = pr(v), al = dim(id, id === "asc" || id === "dsc" ? "horizon" : "meridian", "ecliptic"), main = id === "asc";
       const dx = p[0] - cx, dy = p[1] - cy, n = Math.hypot(dx, dy) || 1, off = sel === id ? 27 : 23;
       g.globalAlpha = al; g.fillStyle = css3(pal.bg); g.strokeStyle = css3(main ? pal.horizon : pal.ink); g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], sel === id ? 7 : 5, 0, 7); g.fill(); g.stroke();
@@ -659,7 +707,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   async function setView(to, keep = false) {
     if (view === to || busy) return;
-    view = to; paintView();
+    endTurn(); view = to; paintView();
     if (to === "horizon") { const k = sky(); look = { az: Math.round(azOf(toLocal(k.asc, 0, k.armc, lat, eps)) / 90) * 90, up: 0, zoom: 1 }; lookTo = null; }
     else if (guide >= 0 && !keep) endGuide();
     busy = true;
@@ -669,6 +717,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     qa("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
     q(".s3-rose").hidden = view !== "horizon"; q(".s3-follow").hidden = view === "horizon";
     cv.setAttribute("aria-label", view === "horizon" ? "El cielo visto desde el lugar" : "Esfera del cielo");
+    paintTurn();
   }
 
   // ---------- «Ahora» ----------
@@ -738,7 +787,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     if (first || was !== here) { aimNow(); if (lookTo) { look = { ...look, ...lookTo }; lookTo = null; } }
     need(); askQuietly();
   }
-  function stopNow() { if (!open) return; if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); } open = false; if (dive > 0 && dive < 1) dive = view === "horizon" ? 1 : 0; nowRun++; play = 0; lookTo = null; sel = null; clearTimeout(settle); seq++; cancelAnimationFrame(raf); raf = 0; }
+  function stopNow() { if (!open) return; endTurn(); if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); } open = false; if (dive > 0 && dive < 1) dive = view === "horizon" ? 1 : 0; nowRun++; play = 0; lookTo = null; sel = null; clearTimeout(settle); seq++; cancelAnimationFrame(raf); raf = 0; }
   function aimNow() {
     if (view !== "horizon") return;
     const k = sky(), w = whatsUp(k.bodies, { armc: k.armc, lat, eps });
@@ -751,6 +800,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   let nowRun = 0;
   async function goNow() {
     if (busy || epoch === "now") return;
+    endTurn();
     if (guide >= 0) endGuide();
     if (play) setPlay(0);
     readHere();
@@ -794,11 +844,12 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   const posText = (lon) => `${SIGNS[split(lon).sign]} ${fmtPos(lon)}`;
   async function startGuide(id, n) {
     if (busy) return;
+    endTurn();
     if (guide >= 0 && id !== guideId) endGuide();
     const my = ++guideRun, steps = GUIDES[id]; if (guide === 1) t = guideT;
     if (play) setPlay(0);
     if (guide < 0) hadHouses = on.houses;
-    guideId = id; guide = n; guideT = t; sel = id; track = null; latTo = null;
+    guideId = id; guide = n; guideT = t; paintTurn(); sel = id; track = null; latTo = null;
     if (id === "houses") { on.houses = true; paintLayers(); if (Math.abs(lat) > 60 && Math.abs(home) <= 60) lat = home; }
     paintSel();
     qa("[data-guide]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.guide === id)));
@@ -850,7 +901,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   /** Sale de la guía: si estaba mostrando cómo avanza la hora, la hora vuelve a donde estaba. */
   function endGuide() { if (guide < 0) return; guideRun++; if (guide === 1) t = guideT; if (guideId === "houses") { on.houses = hadHouses; paintLayers(); }
-    guide = -1; track = null; if (sel === "asc" || sel === "houses") sel = null; paintSel(); need(); }
+    guide = -1; track = null; paintTurn(); if (sel === "asc" || sel === "houses") sel = null; paintSel(); need(); }
 
   // ---------- panel ----------
   function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
@@ -888,8 +939,8 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     for (const b of qa("[data-play]")) { const p = +b.dataset.play, act = play === p; b.setAttribute("aria-pressed", String(act)); b.innerHTML = act ? IC_PAUSE : p > 0 ? IC_PLAY : IC_BACK; b.setAttribute("aria-label", act ? "Pausar" : p > 0 ? "Avanzar el tiempo" : "Retroceder el tiempo"); }
   }
   const paintFollow = () => q(".s3-follow").setAttribute("aria-pressed", String(followOn));
-  const remember = () => { try { localStorage.setItem(STORE, JSON.stringify({ layers: on, follow: followOn })); } catch { /* sin lugar: no se recuerda */ } };
-  const select = (id) => { sel = sel === id ? null : id; if (sel && view === "horizon") lookAtPoint(sel); if (sel in on && !on[sel]) { on[sel] = true; paintLayers(); } paintSel(); need(); };
+  const remember = () => { try { localStorage.setItem(STORE, JSON.stringify({ layers: turn ? turn.keep : on, follow: turn ? turn.follow : followOn })); } catch { /* sin lugar: no se recuerda */ } };
+  const select = (id) => { sel = sel === id ? null : id; if (sel && view === "horizon") lookAtPoint(sel); if (sel in on && !on[sel]) { on[sel] = true; if (turn) turn.keep[sel] = true; paintLayers(); } paintSel(); need(); };
   function selectTab(b) {
     for (const x of qa("[role=tab]")) { const a = x === b; x.setAttribute("aria-selected", String(a)); x.tabIndex = a ? 0 : -1; q(`#${x.getAttribute("aria-controls")}`).hidden = !a; }
     const g2 = b === q("#s3tab-guia"), ver = b === q("#s3tab-ver"); q(".s3-info").hidden = q(".s3-lat").hidden = q(".s3-asc").hidden = g2 || ver; if (ver) paintSee();
@@ -902,7 +953,10 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     raf = 0;
     if (!open || !base) return;                          // (en Inicio y en la página, hasta que llega el primer cálculo)
     const dt = last ? Math.min(100, now - last) / 1000 : 0; last = now;
-    if (play) { t += play * dt * +q(".s3-speed").value; dirty = true; }
+    if (play && turn) {                                   // el giro va a su propio ritmo y se detiene al completar la vuelta (o al volver al principio)
+      t = turn.t0 + clamp(t - turn.t0 + play * dt * TURN_RATE, 0, TURN); dirty = true;
+      if (swept() === (play > 0 ? TURN : 0)) { play = 0; paintPlay(); paintTurn(); painted = 0; }
+    } else if (play) { t += play * dt * +q(".s3-speed").value; dirty = true; }
     if (latTo !== null) {
       const step = Math.max(24, Math.abs(latTo - lat) * 3) * dt;
       lat = Math.abs(latTo - lat) <= step ? latTo : lat + Math.sign(latTo - lat) * step;
@@ -919,11 +973,11 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     if (dirty) {
       dirty = false; draw();
       // los textos del panel, unas diez veces por segundo: escribirlos en cada cuadro traba la animación
-      if (!play || now - painted > 95) { painted = now; paint(); if (play && sel && !INFO[sel]) paintSel(); }
+      if (!play || now - painted > 95) { painted = now; paint(); if (turn) paintTurn(); if (play && sel && !INFO[sel]) paintSel(); }
     }
     if (play || lookTo || latTo !== null || follow !== goal) raf = requestAnimationFrame(frame);
   }
-  function setPlay(p) { live = false; if (guide === 1) guideT = t; play = play === p ? 0 : p; paintPlay(); if (play) { clearTimeout(settle); seq++; need(); } else { need(); settleSoon(); } }
+  function setPlay(p) { live = false; if (turn && p > 0 && play !== p && swept() >= TURN) t = turn.t0; if (guide === 1) guideT = t; play = play === p ? 0 : p; paintPlay(); if (play) { clearTimeout(settle); seq++; need(); } else { need(); settleSoon(); } }
   function goLat(v) { if (still()) { lat = v; latTo = null; } else latTo = v; need(); }
   /** Anima de `a` a `b` durante `dur` ms (o salta, si se pidió menos movimiento). */
   const tween = (a, b, dur, fn) => new Promise((ok) => {
@@ -942,6 +996,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
 
   // ---------- abrir y cerrar ----------
   function reload() {
+    endTurn();
     const h = hooks.get();
     seq++; clearTimeout(settle); nowRun++; epoch = "birth"; live = false; paintEpoch();
     home = lat = h.chart.input.lat; geoLon = h.chart.input.lon; latTo = null; t = 0;
@@ -969,6 +1024,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   async function toChart() {
     if (!open || busy) return;
     if (solo) { hooks.openChart(); return; }
+    endTurn();
     if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); }
     busy = true; play = 0; paintPlay(); clearTimeout(settle); seq++; sel = null; latTo = lookTo = null; paintSel();
     try {
@@ -988,6 +1044,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   function hide() {
     if (!open) return;
+    endTurn();
     open = false; play = 0; m = 0; dive = 0; view = "sphere"; lookTo = null; guideRun++; if (guide >= 0 && guideId === "houses") on.houses = hadHouses; guide = -1; track = null; veil = 1; target = null; clearTimeout(settle); seq++;
     cancelAnimationFrame(raf); raf = 0;
     box.hidden = true; box.classList.remove("s3-moving"); box.style.removeProperty("--s3-veil"); setText(q(".s3-step"), "");
@@ -999,11 +1056,12 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   timeIn.addEventListener("input", () => { const [h, i] = at().time.split(":").map(Number); play = 0; live = false; paintPlay(); t = Math.round(t) + (+timeIn.value - (h * 60 + i)); need(); settleSoon(); });
   latIn.addEventListener("input", () => { latTo = null; lat = +latIn.value; if (sel === "houses") paintSel(); need(); });
   q(".s3-quick").addEventListener("click", (e) => { const b = e.target.closest("[data-lat]"); if (b) goLat(+b.dataset.lat); });
-  q(".s3-reset").addEventListener("click", () => { play = 0; paintPlay(); if (epoch === "now") { live = true; t = sinceBase(); aimNow(); need(); settleSoon(); return; } t = minutesBetween(base.at, hooks.get().birth); need(); settleSoon(); q(".s3-chart").focus(); });
+  q(".s3-tgo").addEventListener("click", () => (turn ? endTurn() : startTurn()));
+  q(".s3-reset").addEventListener("click", () => { if (turn) { endTurn(); return; } play = 0; paintPlay(); if (epoch === "now") { live = true; t = sinceBase(); aimNow(); need(); settleSoon(); return; } t = minutesBetween(base.at, hooks.get().birth); need(); settleSoon(); q(".s3-chart").focus(); });
   q(".s3-chart").addEventListener("click", toChart);
   q(".s3-x").addEventListener("click", toChart);
-  qa("[data-layer]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.layer; on[k] = !on[k]; if (!on[k] && sel === k) { sel = null; paintSel(); } paintLayers(); need(); remember(); }));
-  q(".s3-follow").addEventListener("click", () => { followOn = !followOn; tilt = { x: 0, y: 0 }; paintFollow(); remember(); need(); });
+  qa("[data-layer]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.layer; on[k] = !on[k]; if (turn) turn.keep[k] = on[k]; if (!on[k] && sel === k) { sel = null; paintSel(); } paintLayers(); need(); remember(); }));
+  q(".s3-follow").addEventListener("click", () => { endTurn(); followOn = !followOn; tilt = { x: 0, y: 0 }; paintFollow(); remember(); need(); });
   qa("[data-sel]").forEach((b) => b.addEventListener("click", () => select(b.dataset.sel)));
   qa("[role=tab]").forEach((b, i, l) => { b.addEventListener("click", () => selectTab(b)); b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { l = qa("[role=tab]:not([hidden])"); i = l.indexOf(b); const n = l[(i + (e.key === "ArrowRight" ? 1 : l.length - 1)) % l.length]; selectTab(n); n.focus(); } }); });
   document.addEventListener("keydown", (e) => { if (!mini && !solo && e.key === "Escape" && open && !busy && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.querySelector("#cfgPanel")?.hidden !== false) { e.preventDefault(); toChart(); } });

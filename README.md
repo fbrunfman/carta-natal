@@ -595,6 +595,10 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   - **Cálculo**: el motor da la carta; entre un cálculo y otro la hora sidérea sale del MC y avanza con el reloj, y al soltar
     la hora se piden las posiciones exactas. `/api/chart` trae además `blat`, la latitud eclíptica de cada cuerpo.
   - Sin hora de nacimiento no aparece (sí al «Probar horas»).
+  **«Ver el giro de un día»** (en Esfera; en el celular, «Ver giro»): la cámara queda quieta y el cielo da una vuelta entera en unos 24 segundos. El aro
+  de signos deja un rastro, una línea por hora, y 0° de Cáncer y 0° de Capricornio dibujan los dos bordes de la franja (los trópicos). Se prenden solos el
+  eje y el ecuador, y se esconden los planetas, las casas y el meridiano; play y pausa andan igual, para atrás lo desarma, y al terminar se puede girar con
+  el dedo. «Salir del giro» (o pasar a Horizonte, a la guía o a la carta) devuelve la hora, las capas y la cámara de antes.
 - **Mientras piensa**: si un pedido al servidor tarda más de un instante (200 ms), aparece una **barrita animada arriba de
   todo** (`#busyBar`; `api.js` cuenta los pedidos en curso y avisa con el evento `carta:net`). Al recalcular la carta
   (cambiar de carta, de modo, de fecha o de ajustes) la **rueda y las tablas se atenúan** con un circulito girando en el
