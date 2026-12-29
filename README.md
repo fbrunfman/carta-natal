@@ -135,29 +135,18 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     «Crear mi primera carta» (o la bienvenida con la sincronización). Al pie, en una línea, dónde se
     guardan las cartas y «Privacidad y copias» (abre la Configuración en *Datos*). No se abre ninguna carta hasta entrar
     a **Carta**. (Los «Tránsitos destacados de hoy» y «Buscar por posición» ya no están en el inicio.)
-  - **Mis cartas** (`#cartas`): **todas las cartas, en orden alfabético, de a 24 por página** (‹ 1 2 … 9 ›), en **3
-    columnas en la compu, 2 en el iPad y 1 en el celular**. Arriba, el título («37 cartas guardadas · orden alfabético»)
-    y «+ Nueva carta»; debajo, **un panel con los filtros**: buscar, los grupos (una fila que se desliza, con la flecha ›
-    si hay más) y «Editar»; abajo, «Inicial» (abre una grilla de letras) y **«Posiciones»**, que abre la búsqueda por posición en un
-    cuadro aparte (dos columnas: *planeta en signo / casa* y *planeta en aspecto duro*; un punto en el botón avisa que hay
-    una búsqueda activa) y «Limpiar filtros»; a la derecha, **«40 guardadas · 30 resultados»** y **«Orden»** (A–Z, por fecha
-    de nacimiento o las abiertas más recientes; se recuerda en ese navegador). Abajo de la lista, **«Página 1 de 2 · mostrando
-    1–24 de 40 cartas»** al lado de los números de página; la línea de la cuenta queda solo para avisos (ninguna cumple,
-    faltan calcular). **Las tarjetas** (las mismas en el inicio) llevan una
-    rayita del color de su primer grupo (cada grupo tiene su color: los de fábrica fijos, los propios en orden
-    alfabético; el filtro muestra el mismo color en un puntito), **el grupo como antetítulo** («MÚSICO», en su color)
-    arriba del nombre, la fecha, y debajo de una raya **☉ ♓ Piscis · ☾ ♋ Cáncer · Asc ♍ Virgo**
-    (en la versión local se calculan solas); en pergamino, solo las esquinas chicas (el adorno de arriba queda para los
-    cuadros grandes). El lápiz para **editar** y **«⋮»** (más grandes, con fondo) con **«Agregar a favoritas»** (o
-    «Quitar de favoritas»; las favoritas muestran la estrella) y **«Eliminar»** (dos toques). Se buscan:
-    - **por nombre** (sin importar mayúsculas ni tildes: «agata» encuentra «Ágata»);
-    - **por grupo**: una fila con los grupos (con cuántas cartas tiene cada uno) y «Sin grupo»; aparece cuando alguna
-      carta tiene grupo. Al final, **«Editar»** para quitar grupos. Ver «Grupos», abajo;
-    - **por inicial**: «Inicial: Todas» abre una grilla con las letras (las que no tienen cartas no se pueden elegir;
-      «Ágata» va en la A) y «Todas las letras» para volver;
+  - **Mis cartas** (`#cartas`): todas las cartas, en **Lista** (la de entrada) o en **Grilla**; se recuerda la última (`carta:mcview`).
+    *Lista*: una tabla con nombre, grupo, nacimiento, lugar, Sol, Luna y Ascendente (los símbolos en el color de su elemento; el grado, al
+    pasar el mouse), con los títulos fijos arriba. **Se ordena tocando un título** (de nuevo, al revés; `carta:mcorder`). Por Sol, Luna o
+    Ascendente van de Aries a Piscis y por grado, con un separador por signo y cuántas hay («Piscis · 7»); por grupo, un separador por grupo. Las que no
+    tienen hora van al final por Ascendente. Si no entran las columnas (menos de 940 px: celular, iPad parado), la lista son renglones como los del inicio.
+    *Grilla*: las tarjetas, en 4 columnas, 3, 2 o 1 según el ancho. El menú de orden vale para las dos vistas. Se ven todas
+    seguidas; recién con más de 100 hay páginas (`MC_PAGE`). Cada carta tiene la **estrella** de favorita y **«···»** (Editar / Eliminar, este con dos
+    toques); en la lista, además, el lápiz al pasar el mouse. Lo que filtra queda a la vista en **chips con ×**, con «7 de 44» y «Limpiar filtros». Se buscan:
+    - **por nombre** (sin importar mayúsculas ni tildes: «agata» encuentra «Ágata»), también con **⌘K** (Ctrl K); en las otras páginas, ⌘K abre la lista para cambiar de carta;
+    - **favoritas** y **por grupo** (un desplegable con cuántas tiene cada uno, «Sin grupo» y **«Editar grupos»** para quitarlos; ver «Grupos», abajo);
     - **por posición**, con **filas de botones con símbolos** (planetas, Asc y MC; los 12 signos; las casas I–XII;
-      Cuadratura / Oposición / Conjunción; tocar uno lo elige y tocar el elegido lo suelta) y abajo **«Filtros activos»**:
-      un chip por búsqueda (la × lo saca) y «Limpiar filtros». Sin planeta elegido, el signo o la casa valen para
+      Cuadratura / Oposición / Conjunción; tocar uno lo elige y tocar el elegido lo suelta) y arriba de la lista, un chip por búsqueda (la × lo saca). Sin planeta elegido, el signo o la casa valen para
       cualquier planeta; **sin planeta pero con signo y casa, se busca la cúspide**: «Casa II en Piscis» son las cartas cuya
       casa II empieza en Piscis (el resultado dice «Cúspide de la casa II · Piscis 21°41′»; ahí «Entre casas» no corre).
       Sin aspecto elegido, valen los aspectos duros de los viajes. *Planeta en signo / casa* (un planeta —o cualquiera, el Ascendente o el Medio Cielo— en un
@@ -167,12 +156,8 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
       «casa XI (en cúspide, desde la X)») y *planeta en aspecto duro* con otro
       (o con cualquiera): «cualquier aspecto duro» son los de los viajes de planetas (Configuración → *Reglas avanzadas*;
       de fábrica los cinco: conjunción, oposición, cuadratura, semicuadratura y sesquicuadratura), o uno en particular. Los
-      aspectos usan los orbes de Configuración y las casas, el sistema de casas elegido. Todo se combina (nombre, inicial y
+      aspectos usan los orbes de Configuración y las casas, el sistema de casas elegido. Todo se combina (nombre, favoritas, grupo y
       las dos búsquedas por posición), y cada tarjeta dice lo que encontró (por ejemplo «☉ □ ♂ cuadratura con Marte 7°46′»).
-      «Limpiar la búsqueda» vuelve a todas.
-    - **Editar y eliminar** desde cada tarjeta (el lápiz y el tacho, arriba a la derecha): «Editar» abre el formulario con
-      esa carta sin abrirla y, al guardar, te quedás en Mis cartas (la carta que tenías abierta sigue siendo la misma);
-      «Eliminar» pide confirmar con un segundo toque (se desarma solo a los 6 segundos). Esta parte arranca **plegada** (dice «Búsqueda activa» si hay una).
     Para buscar por posición hace falta calcular cada carta una vez (`/api/chart`, de a dos a la vez; en la versión pública,
     esperando si el servidor lo pide). Queda en este navegador (`carta:pos`, sin el nombre): las longitudes, la casa de cada
     planeta y sus aspectos duros, con la firma de los datos de nacimiento (si se edita la carta, se recalcula) y del sistema
@@ -524,7 +509,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   formulario de la carta (debajo del nombre); las tarjetas los muestran y Mis cartas filtra por grupo. Se guardan con la
   carta (`groups`: hasta 12 nombres de hasta 30 caracteres, sin repetir sin importar mayúsculas ni tildes; los valida
   `store.clean_groups`), viajan al exportar y, al importar una carta que ya está, se le suman los grupos que trae.
-  **Quitar un grupo**: Mis cartas → «Editar» al final de la fila de grupos; cada grupo lleva una ✕. El primer toque pide
+  **Quitar un grupo**: Mis cartas → Grupos → «Editar grupos»; cada grupo lleva una ✕. El primer toque pide
   confirmar («¿Quitar «Famosos» de 3 cartas?», se desarma a los 6 s), el segundo lo saca de todas sus cartas (las demás
   etiquetas quedan). Si es de fábrica deja de aparecer también en el formulario: queda en la configuración (`groupsOff`,
   viaja con la sincronización) y **«Volver a poner …»** lo trae de nuevo. «Listo» vuelve al filtro. Test: `gedit_test`.

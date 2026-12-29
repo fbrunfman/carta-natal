@@ -69,7 +69,7 @@
     </div>
     <span class="tb-brand">Carta natal</span>
     <span class="tb-sp"></span>
-    <button type="button" id="tbFind" class="tb-find" aria-haspopup="dialog" aria-expanded="false" aria-controls="cpick" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>Buscar o cambiar de carta…</span></button>
+    <button type="button" id="tbFind" class="tb-find" aria-haspopup="dialog" aria-expanded="false" aria-controls="cpick" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>Buscar o cambiar de carta…</span><kbd class="kbd" aria-hidden="true"></kbd></button>
     <button type="button" id="theme" class="tb-ic" aria-label="Modo oscuro" title="Modo oscuro"><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5Z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg></button>
     <button type="button" id="cfgBtn" class="tb-ic" aria-label="Configuración" title="Configuración" aria-haspopup="dialog" aria-expanded="false" aria-controls="cfgPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </header>
@@ -160,29 +160,23 @@
         <svg class="head-deco" viewBox="0 0 300 70" aria-hidden="true" focusable="false"><path class="hd-arc" d="M8 60 C 80 18, 200 6, 292 46"/><path class="hd-arc hd-arc2" d="M40 66 C 110 34, 210 26, 280 58"/><path class="hd-star" d="M78 30 l2.2 6.3 6.3 2.2 -6.3 2.2 -2.2 6.3 -2.2 -6.3 -6.3 -2.2 6.3 -2.2Z"/><path class="hd-star hd-star-s" d="M238 22 l1.5 4.2 4.2 1.5 -4.2 1.5 -1.5 4.2 -1.5 -4.2 -4.2 -1.5 4.2 -1.5Z"/><path class="hd-moon" d="M163 12 a9 9 0 1 0 9 12 a7 7 0 1 1 -9 -12Z"/><circle class="hd-dot" cx="120" cy="22" r="1.3"/><circle class="hd-dot" cx="205" cy="40" r="1.1"/><circle class="hd-dot" cx="268" cy="34" r="1.3"/></svg>
         <button type="button" class="primary-pill with-ic head-new" id="mcNew"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nueva<span class="head-new-x">&nbsp;carta</span></span></button>
       </header>
-      <div class="mc-panel" id="mcPanel">
-        <div class="mc-row mc-row1">
-          <label class="hc-q mc-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input type="search" id="mcQ" placeholder="Buscar por nombre…" autocomplete="off" spellcheck="false" aria-label="Buscar por nombre"></label>
-          <div class="mc-gwrap" id="mcGWrap">
-            <div class="mc-groups gchips" id="mcGroups" role="group" aria-label="Por grupo"></div>
-            <button type="button" class="mc-gmore" id="mcGMore" aria-label="Ver más grupos" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-          </div>
-          <button type="button" class="gchip gedit" id="mcGEdit" aria-label="Editar los grupos"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="ic-pencil"><path d="M4.5 19.5 5.4 15 15.8 4.6a1.8 1.8 0 0 1 2.6 0l1 1a1.8 1.8 0 0 1 0 2.6L9 18.6l-4.5.9Z"/><path d="m14 6.4 3.6 3.6"/></g><g class="ic-quill"><path d="M19.6 4.4a5.6 5.6 0 0 0-7.9 0L6.4 9.7a1.6 1.6 0 0 0-.5 1.2v7.2h7.2a1.6 1.6 0 0 0 1.2-.5l5.3-5.3a5.6 5.6 0 0 0 0-7.9Z"/><path d="M16 8 3 21"/><path d="M17.2 14.3H10"/></g></svg><span>Editar</span></button>
-        </div>
-        <div class="mc-row mc-row2">
-          <div class="mc-iniwrap" id="mcIniBox">
-            <button type="button" class="mc-ini" id="mcIniBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcIniPop"><span>Inicial:</span><span class="mc-inicur" id="mcIniCur">Todas</span><span class="mc-inichev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span></button>
-            <div class="mc-inipop" id="mcIniPop" role="dialog" aria-labelledby="mcIniH" hidden>
-              <p class="mc-inih" id="mcIniH">Filtrar por inicial</p>
-              <button type="button" class="mc-iniall" id="mcIniAll" data-l=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Todas las letras</button>
-              <div class="mc-inigrid" id="mcIniGrid" role="group" aria-label="Letras"></div>
-              <p class="mc-inifoot">Elegí una letra para filtrar tus cartas</p>
+      <div class="mc-bar" id="mcPanel">
+        <label class="hc-q mc-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input type="search" id="mcQ" placeholder="Buscar por nombre…" autocomplete="off" spellcheck="false" aria-label="Buscar por nombre"><kbd class="kbd" aria-hidden="true"></kbd></label>
+        <div class="mb-tabs" role="group" aria-label="Qué cartas mostrar">
+          <button type="button" class="mb-tab" id="mcAll">Todas</button>
+          <button type="button" class="mb-tab" id="mcFav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/></svg><span>Favoritas</span></button>
+          <div class="mb-pop" id="mcGBox">
+            <button type="button" class="mb-tab" id="mcGBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcGPop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.5 4.5L12 13 3.5 8.5ZM3.5 12.5 12 17l8.5-4.5M3.5 16.3 12 20.8l8.5-4.5"/></svg><span id="mcGCur">Grupos</span><svg class="mb-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+            <div class="mg-pop" id="mcGPop" role="dialog" aria-label="Grupos" hidden>
+              <div class="mg-list" id="mcGroups" role="group" aria-label="Por grupo"></div>
+              <button type="button" class="mg-edit" id="mcGEdit">Editar grupos</button>
             </div>
           </div>
-          <button type="button" class="mc-posbtn" id="mcPosBtn" aria-expanded="false" aria-controls="mcFilters"><svg class="mc-posic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Posiciones</span><span class="mc-posdot" id="mcPosDot" hidden></span><svg class="mc-poschev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
-          <button type="button" class="home-tr-all mc-clear" id="mcClear" hidden>Limpiar filtros</button>
-          <p class="mc-stat" id="mcStat" role="status" aria-live="polite"></p>
-          <label class="mc-order"><span>Orden:</span><select id="mcOrder" aria-label="Orden de las cartas"><option value="az">A–Z</option><option value="birth">Nacimiento</option><option value="recent">Recientes</option></select></label>
+          <button type="button" class="mb-tab" id="mcPosBtn" aria-expanded="false" aria-controls="mcFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Posiciones</span><svg class="mb-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+        </div>
+        <div class="mb-end">
+          <select id="mcOrder" aria-label="Orden de las cartas"><option value="az">Nombre</option><option value="birth">Nacimiento</option><option value="recent">Recientes</option><option value="sun">Sol</option><option value="moon">Luna</option><option value="asc">Ascendente</option><option value="group">Grupo</option><option value="place">Lugar</option></select>
+          <div class="mb-view" id="mcView" role="group" aria-label="Cómo ver las cartas"><button type="button" data-view="grid" aria-label="Grilla" title="Grilla"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/></svg></button><button type="button" data-view="list" aria-label="Lista" title="Lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/></svg></button></div>
         </div>
       </div>
       <section class="mc-filters" id="mcFilters" aria-labelledby="mcFiltersTitle" hidden>
@@ -206,15 +200,12 @@
             <div class="pk-sec"><p class="pk-lab" id="mcBLab">Con planeta</p><div class="pk-row" id="mcB" role="group" aria-labelledby="mcBLab"></div></div>
           </fieldset>
         </div>
-        <div class="pk-foot" id="mcActive" hidden><span class="pk-foot-lab">Filtros activos:</span><div class="pk-chips" id="mcActiveChips"></div><button type="button" class="pk-clear" id="mcPosClear">Limpiar filtros</button></div>
-        <div class="mc-fact">
-          <button type="button" class="home-continue" id="mcCalc" hidden></button>
-          <span class="home-tr-prog" id="mcProg" role="status" aria-live="polite"></span>
-        </div>
         <p class="mc-fnote" id="mcNote"></p>
       </section>
-      <div class="mc-countrow"><p class="mc-count" id="mcCount" role="status" aria-live="polite"></p></div>
-      <div class="hc-cards mc-list" id="mcList"></div>
+      <!-- lo que está filtrando la lista, siempre a la vista -->
+      <div class="mc-active" id="mcActive" hidden><p class="mc-stat" id="mcStat" role="status" aria-live="polite"></p><div class="pk-chips" id="mcActiveChips"></div><button type="button" class="pk-clear" id="mcClear">Limpiar filtros</button></div>
+      <div class="mc-countrow" id="mcCountRow"><p class="mc-count" id="mcCount" role="status" aria-live="polite"></p><button type="button" class="home-continue" id="mcCalc" hidden></button><span class="home-tr-prog" id="mcProg" role="status" aria-live="polite"></span></div>
+      <div id="mcList"></div>
       <div class="mc-pagebar" id="mcPageBar" hidden><p class="mc-pageinfo" id="mcPageInfo"></p><nav class="mc-pages" id="mcPages" aria-label="Páginas"></nav></div>
     </section>
 

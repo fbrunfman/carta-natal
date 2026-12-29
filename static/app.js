@@ -558,8 +558,19 @@ cpick.addEventListener("keydown", (e) => {
 document.addEventListener("pointerdown", (e) => { if (!cpick.hidden && !cpick.contains(e.target) && !cpickBtn.contains(e.target)) closeCpick(false); }, true);
 /** El buscador de la barra de arriba: con cartas guardadas, fuera de la carta (en la carta está la lupa al lado del nombre). */
 function paintFind() {
-  $("#tbFind").hidden = !saved.items.length || page === "chart";
+  $("#tbFind").hidden = !saved.items.length || page === "chart" || page === "charts";      // en Mis cartas está su propio buscador
 }
+
+// ⌘K (Ctrl K): el buscador. En Mis cartas, el de la página; en las demás, la lista para cambiar de carta.
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+document.querySelectorAll(".kbd").forEach((k) => { k.textContent = IS_MAC ? "⌘K" : "Ctrl K"; });
+document.addEventListener("keydown", (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k" || document.querySelector("dialog:modal") || !saved.items.length) return;
+  e.preventDefault();
+  if (page === "charts") { $("#mcQ").focus(); $("#mcQ").select(); return; }
+  const b = [$("#tbFind"), $("#titlePick")].find((x) => x.offsetParent !== null);
+  if (b && cpick.hidden) openCpick(b);
+});
 
 // -- celular: el nombre en su renglón. Si no entra, primero se achica un poco y después se corta con «…»; la lupa y el
 // ícono de info van al lado o, si el nombre ocupa todo el ancho, arriba (style.css). Los datos de nacimiento, detrás de la info.
@@ -4342,7 +4353,7 @@ function setPinned(id, on) {
   try { localStorage.setItem(PIN_KEY, JSON.stringify(pinIds)); } catch {}
   dispatchEvent(new CustomEvent("carta:changed", { detail: "pins" }));
   paintPin();
-  if (page === "home") paintHomeCards();
+  if (page === "home") paintHomeCards(); else if (page === "charts") renderMyCharts();
 }
 function paintPin() {
   const b = $("#titlePin"), id = saved.activeId;
@@ -4387,13 +4398,12 @@ function chartCard(it, { cur = false, hits = [] } = {}) {
     card.append(trio);
   }
   if (hits.length) {
-    const box = elx("span", { className: "hc-trio hc-hits" });
-    for (const h of hits) { const t = elx("span", { className: "hc-pos hc-hit" }); t.innerHTML = h; box.append(t); }
-    card.append(box);
+    card.append(hitsBox(hits));
   }
   return card;
 }
 
+const ELS = ["fire", "earth", "air", "water"];          // el elemento del signo: su color en las tarjetas y en la lista
 /** El Sol, la Luna y el Ascendente de una tarjeta; sin hora, el Ascendente va como «Asc ?». */
 function trioPills(it, pos) {
   return [["sun", null], ["moon", null], ["asc", "Asc"]].map(([id, lab]) => {
@@ -4404,7 +4414,7 @@ function trioPills(it, pos) {
     }
     const k = split(pos[id]).sign;
     const t = elx("span", { className: "hc-pos", title: `${BODY[id].name} en ${SIGNS[k]}` });
-    t.innerHTML = `<em>${lab || mark(id)}</em><span class="g" aria-hidden="true">${signHTML(k)}</span>`;
+    t.innerHTML = `<em>${lab || mark(id)}</em><span class="g el-${ELS[k % 4]}" aria-hidden="true">${signHTML(k)}</span>`;
     t.append(SIGNS[k]);
     return t;
   });
@@ -4467,7 +4477,7 @@ function paintHomeTabs(items) {
   return groups.find((g) => "g:" + gkey(g) === homeTab) || "";
 }
 /** Un renglón de «Mis cartas»: el grupo, el nombre, los datos y el Sol, la Luna y el Ascendente; a la derecha la estrella y «⋮». */
-function homeRow(it) {
+function homeRow(it, { hits = [] } = {}) {
   const row = elx("div", { className: "hr" });
   row.dataset.id = it.id;
   const open = elx("button", { type: "button", className: "hr-open", title: `Abrir la carta de ${it.name}` }, () => openSaved(it));
@@ -4479,18 +4489,31 @@ function homeRow(it) {
   open.append(elx("b", { className: "hr-nm", textContent: it.name }),
     elx("small", { className: "hr-sub", textContent: [dmyOf(it.date), it.notime ? "sin hora" : it.time || "", (it.place || "").split(",")[0]].filter(Boolean).join(" · ") }));
   if (posReady(it)) { const t = elx("span", { className: "hr-trio" }); t.append(...trioPills(it, find.pos.get(it.id).lon)); open.append(t); }
+  if (hits.length) open.append(hitsBox(hits));
+  row.append(open, starBtn(it), moreBtn(it));
+  return row;
+}
+function hitsBox(hits) {
+  const box = elx("span", { className: "hc-trio hc-hits" });
+  for (const h of hits) { const t = elx("span", { className: "hc-pos hc-hit" }); t.innerHTML = h; box.append(t); }
+  return box;
+}
+/** La estrella de favorita y el botón «···» de una carta (en el inicio y en Mis cartas). */
+function starBtn(it) {
   const on = isPinned(it.id);
   const star = elx("button", { type: "button", className: "hr-b hr-star", title: on ? "Quitar de favoritas" : "Agregar a favoritas" }, () => {
     setPinned(it.id, !isPinned(it.id));
-    document.querySelector(`#homeChartBody [data-id="${CSS.escape(it.id)}"] .hr-star`)?.focus({ preventScroll: true });
+    document.querySelector(`#${page === "home" ? "homeChartBody" : "mcList"} [data-id="${CSS.escape(it.id)}"] .hr-star`)?.focus({ preventScroll: true });
   });
   star.innerHTML = MARK; star.setAttribute("aria-pressed", String(on)); star.setAttribute("aria-label", `${it.name}: favorita`);
+  return star;
+}
+function moreBtn(it) {
   const more = elx("button", { type: "button", className: "hr-b hr-more", title: "Más" });
   more.innerHTML = DOTS;
   more.setAttribute("aria-label", `Más opciones para ${it.name}`); more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false");
-  more.addEventListener("click", (e) => { e.stopPropagation(); cardMenu.open === more ? closeCardMenu(true) : openCardMenu(it, more, "home"); });
-  row.append(open, star, more);
-  return row;
+  more.addEventListener("click", (e) => { e.stopPropagation(); cardMenu.open === more ? closeCardMenu(true) : openCardMenu(it, more, page === "home" ? "home" : "mc"); });
+  return more;
 }
 function paintHomeCards() {
   const body = $("#homeChartBody"), lastBox = $("#homeLast");
@@ -4713,56 +4736,63 @@ function paintFindState() {
   if (page === "charts") renderMyCharts();
 }
 
-// -- Mis cartas: todas las cartas, en orden alfabético y de a páginas. Se buscan por nombre, por inicial y por posición:
-// un planeta en un signo, en una casa o en los dos, y un planeta en aspecto duro con otro (con los orbes de Configuración).
-const MC_PAGE = 24;
-const mc = { gEdit: false, posOpen: false, q: "", letter: "", group: "", pl: "", sign: "all", house: "all", spill: false, a: "", asp: "hard", b: "any", page: 1, order: "az" };
-// el orden de la lista se recuerda en este navegador: A–Z, por fecha de nacimiento o las últimas abiertas
-const MC_ORDER_KEY = "carta:mcorder";
-try { const o = localStorage.getItem(MC_ORDER_KEY); if (o === "birth" || o === "recent") mc.order = o; } catch { /* sin almacenamiento */ }
-const ORDER_WORDS = { az: "orden alfabético", birth: "por fecha de nacimiento", recent: "las últimas abiertas primero" };
+// -- Mis cartas: todas las cartas, en lista (una tabla que se ordena tocando los títulos) o en grilla. Se buscan por nombre, por
+// grupo, por favoritas y por posición: un planeta en un signo, en una casa o en los dos, y un planeta en aspecto duro con otro
+// (con los orbes de Configuración).
+const MC_PAGE = 100;
+const mc = { gEdit: false, posOpen: false, q: "", fav: false, group: "", pl: "", sign: "all", house: "all", spill: false, a: "", asp: "hard", b: "any", page: 1, order: "az", dir: 1, view: "list" };
+// el orden (y para qué lado) y la vista se recuerdan en este navegador. Por signo, van de Aries a Piscis y por grado.
+const MC_ORDER_KEY = "carta:mcorder", MC_VIEW_KEY = "carta:mcview";
+const MC_ORDERS = ["az", "birth", "recent", "sun", "moon", "asc", "group", "place"];
+try {
+  const [o, d] = (localStorage.getItem(MC_ORDER_KEY) || "").split(":");
+  if (MC_ORDERS.includes(o)) { mc.order = o; mc.dir = d === "-1" ? -1 : 1; }
+  if (localStorage.getItem(MC_VIEW_KEY) === "grid") mc.view = "grid";
+} catch { /* sin almacenamiento */ }
+function setMcOrder(o, dir = 1) {
+  Object.assign(mc, { order: o, dir, page: 1 });
+  try { localStorage.setItem(MC_ORDER_KEY, `${o}:${dir}`); } catch { /* idem */ }
+  renderMyCharts();
+}
+const bySign = (o) => o === "sun" || o === "moon" || o === "asc";
 const NO_GROUP = "\u0000sin";
 const fold = (t) => t.toLocaleLowerCase("es").normalize("NFD").replace(/[̀-ͯ]/g, "");
-const initialOf = (name) => { const c = fold(name.trim()).charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : "#"; };
 (() => {
   $("#mcQ").addEventListener("input", (e) => { mc.q = e.target.value; mc.page = 1; renderMyCharts(); });
-  $("#mcOrder").value = mc.order;
-  $("#mcOrder").addEventListener("change", (e) => {
-    mc.order = e.target.value; mc.page = 1;
-    try { localStorage.setItem(MC_ORDER_KEY, mc.order); } catch { /* sin almacenamiento */ }
+  $("#mcOrder").addEventListener("change", (e) => setMcOrder(e.target.value));
+  $("#mcView").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-view]");
+    if (!b || b.dataset.view === mc.view) return;
+    mc.view = b.dataset.view; mc.page = 1;
+    try { localStorage.setItem(MC_VIEW_KEY, mc.view); } catch { /* idem */ }
     renderMyCharts();
   });
+  // la lista es una tabla si entran las columnas; si no, renglones: al cruzar ese ancho se vuelve a dibujar
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (page === "charts" && mc.wide !== undefined && mc.wide !== mcWide()) renderMyCharts(); }).observe($("#charts"));
+  $("#mcAll").addEventListener("click", () => { Object.assign(mc, { fav: false, group: "", page: 1 }); renderMyCharts(); });
+  $("#mcFav").addEventListener("click", () => { mc.fav = !mc.fav; mc.page = 1; renderMyCharts(); });
   $("#mcSpill").addEventListener("change", (e) => { mc.spill = e.target.checked; mc.page = 1; renderMyCharts(); });
   $("#mcNew").addEventListener("click", () => openForm("new"));
   $("#homeNew").addEventListener("click", () => openForm("new"));
-  // por inicial: un botón que abre la grilla de letras (las que no tienen cartas no se pueden elegir)
-  $("#mcIniBtn").addEventListener("click", () => setIniPop($("#mcIniPop").hidden));
-  $("#mcIniPop").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-l]");
-    if (!b || b.disabled) return;
-    mc.letter = b.dataset.l; mc.page = 1;
-    setIniPop(false, true);
-    renderMyCharts();
-  });
-  $("#mcIniPop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); setIniPop(false, true); } });
-  document.addEventListener("pointerdown", (e) => { if (!$("#mcIniPop").hidden && !$("#mcIniBox").contains(e.target)) setIniPop(false); }, true);
+  $("#mcGBtn").addEventListener("click", () => setGPop($("#mcGPop").hidden));
+  $("#mcGPop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); setGPop(false, true); } });
+  document.addEventListener("pointerdown", (e) => { if (!$("#mcGPop").hidden && !$("#mcGBox").contains(e.target)) setGPop(false); }, true);
   $("#mcPosBtn").addEventListener("click", () => { mc.posOpen = !mc.posOpen; renderMyCharts(); if (mc.posOpen) $("#mcPl button")?.focus({ preventScroll: true }); });
-  $("#mcPosClear").addEventListener("click", () => { Object.assign(mc, { pl: "", sign: "all", house: "all", spill: false, a: "", asp: "hard", b: "any", page: 1 }); $("#mcSpill").checked = false; renderMyCharts(); });
   $("#mcActiveChips").addEventListener("click", (e) => {
     const b = e.target.closest("[data-clear]");
     if (!b) return;
-    if (b.dataset.clear === "pos") Object.assign(mc, { pl: "", sign: "all", house: "all" });
+    if (b.dataset.clear === "fav") mc.fav = false;
+    else if (b.dataset.clear === "group") mc.group = "";
+    else if (b.dataset.clear === "q") { mc.q = ""; $("#mcQ").value = ""; }
+    else if (b.dataset.clear === "pos") Object.assign(mc, { pl: "", sign: "all", house: "all" });
     else Object.assign(mc, { a: "", asp: "hard", b: "any" });
     mc.page = 1; renderMyCharts();
   });
   $("#mcFClose").addEventListener("click", () => { mc.posOpen = false; renderMyCharts(); $("#mcPosBtn").focus({ preventScroll: true }); });
   $("#mcGEdit").addEventListener("click", () => { mc.gEdit = !mc.gEdit; gArm = null; renderMyCharts(); });
-  $("#mcGMore").addEventListener("click", () => { const g = $("#mcGroups"); g.scrollBy({ left: g.clientWidth * 0.7, behavior: "smooth" }); });
-  $("#mcGroups").addEventListener("scroll", () => paintGMore(), { passive: true });
-  addEventListener("resize", () => { if (page === "charts") paintGMore(); });
-  $("#mcCalc").addEventListener("click", () => runFind(true));
+  $("#mcCalc").addEventListener("click", () => runFind(mc.needFull !== false));
   $("#mcClear").addEventListener("click", () => {
-    Object.assign(mc, { q: "", letter: "", group: "", pl: "", sign: "all", house: "all", spill: false, a: "", asp: "hard", b: "any", page: 1 });
+    Object.assign(mc, { q: "", fav: false, group: "", pl: "", sign: "all", house: "all", spill: false, a: "", asp: "hard", b: "any", page: 1 });
     $("#mcQ").value = "";
     $("#mcSpill").checked = false;
     renderMyCharts();
@@ -4817,32 +4847,16 @@ function posHits(it) {
   }
   return hits;
 }
-// En Mis cartas y en el inicio cada tarjeta lleva «Editar» (el lápiz) y «⋮», un menú con «Agregar a favoritas» y
-// «Eliminar» (este, con dos toques: el primero pide confirmar). Las favoritas muestran la estrella.
+// La estrella (favorita) y «···», con «Editar» y «Eliminar» (este, con dos toques: el primero pide confirmar).
 const PENCIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="ic-pencil"><path d="M4.5 19.5 5.4 15 15.8 4.6a1.8 1.8 0 0 1 2.6 0l1 1a1.8 1.8 0 0 1 0 2.6L9 18.6l-4.5.9Z"/><path d="m14 6.4 3.6 3.6"/></g><g class="ic-quill"><path d="M19.6 4.4a5.6 5.6 0 0 0-7.9 0L6.4 9.7a1.6 1.6 0 0 0-.5 1.2v7.2h7.2a1.6 1.6 0 0 0 1.2-.5l5.3-5.3a5.6 5.6 0 0 0 0-7.9Z"/><path d="M16 8 3 21"/><path d="M17.2 14.3H10"/></g></svg>`;
 const TRASH = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 10.5v6M14 10.5v6"/></svg>`;
 const DOTS = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>`;
 const MARK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/></svg>`;
-function listItem(it, { hits = [], cur = false, where = "mc" } = {}) {
-  const wrap = elx("div", { className: "hc-item" });
+function listItem(it, { hits = [] } = {}) {
+  const wrap = elx("div", { className: "hc-item" }), acts = elx("div", { className: "hc-acts" });
   wrap.dataset.id = it.id;
-  const acts = elx("div", { className: "hc-acts" });
-  if (isPinned(it.id)) {
-    const pin = elx("span", { className: "hc-pin", title: "Favorita" });
-    pin.innerHTML = `${MARK}<span class="sr">(favorita)</span>`;
-    acts.append(pin);
-  }
-  const ed = elx("button", { type: "button", className: "hc-act", title: "Editar los datos" }, () => openForm("edit", it));
-  ed.innerHTML = PENCIL;
-  ed.setAttribute("aria-label", `Editar ${it.name}`);
-  const more = elx("button", { type: "button", className: "hc-act hc-more", title: "Más" });
-  more.innerHTML = DOTS;
-  more.setAttribute("aria-label", `Más opciones para ${it.name}`);
-  more.setAttribute("aria-haspopup", "menu");
-  more.setAttribute("aria-expanded", "false");
-  more.addEventListener("click", (e) => { e.stopPropagation(); cardMenu.open === more ? closeCardMenu(true) : openCardMenu(it, more, where); });
-  acts.append(ed, more);
-  wrap.append(chartCard(it, { hits, cur }), acts);
+  acts.append(starBtn(it), moreBtn(it));
+  wrap.append(chartCard(it, { hits }), acts);
   return wrap;
 }
 
@@ -4874,14 +4888,6 @@ function paintCardMenu() {
   const ed = elx("button", { type: "button", className: "cmenu-i" }, () => { closeCardMenu(false); openForm("edit", it); });
   ed.setAttribute("role", "menuitem");
   ed.innerHTML = `${PENCIL}<span>Editar</span>`;
-  const pinned = isPinned(it.id);
-  const pin = elx("button", { type: "button", className: "cmenu-i" }, () => {
-    setPinned(it.id, !pinned);
-    closeCardMenu(false);
-    if (page === "charts") renderMyCharts();
-  });
-  pin.setAttribute("role", "menuitem");
-  pin.innerHTML = `${MARK}<span>${pinned ? "Quitar de favoritas" : "Agregar a favoritas"}</span>`;
   const del = elx("button", { type: "button", className: "cmenu-i cmenu-del" });
   del.setAttribute("role", "menuitem");
   del.innerHTML = `${TRASH}<span>${arm ? "¿Eliminar? Tocá de nuevo" : "Eliminar"}</span>`;
@@ -4904,7 +4910,7 @@ function paintCardMenu() {
       if (page === "charts") $("#mcCount").textContent = `No se pudo eliminar: ${err.message}`;
     }
   });
-  cardMenu.el.replaceChildren(...(cardMenu.where === "home" ? [ed] : []), pin, del);
+  cardMenu.el.replaceChildren(ed, del);
 }
 function placeCardMenu() {
   const m = cardMenu.el, b = cardMenu.open;
@@ -4925,12 +4931,6 @@ function closeCardMenu(refocus) {
 document.addEventListener("click", (e) => { if (cardMenu.open && !e.composedPath().includes(cardMenu.el)) closeCardMenu(false); });
 addEventListener("resize", () => closeCardMenu(false));
 addEventListener("hashchange", () => closeCardMenu(false));
-/** La flecha › de la fila de grupos: aparece si quedan grupos a la derecha (y desaparece al llegar al final). */
-function paintGMore() {
-  const g = $("#mcGroups"), b = $("#mcGMore");
-  b.hidden = g.scrollWidth - g.clientWidth - g.scrollLeft < 4;
-  $("#mcGWrap").classList.toggle("more", !b.hidden);
-}
 // «Editar» grupos: cada uno con una ✕; el primer toque pide confirmar (dice de cuántas cartas sale), el segundo lo quita.
 let gArm = null;              // el grupo armado para quitar (gkey)
 let gArmTimer = 0;
@@ -5032,34 +5032,89 @@ function paintMcPickers(angle) {
   pkRow($("#mcB"), pkPlanets().map((x) => [...x, x[0] === mc.a]), mc.b, "any", set("b"));
   const chips = pkChipsHTML({ pl: mc.pl, sign: mc.sign === "all" ? "" : mc.sign, house: mc.house === "all" ? "" : mc.house,
     a: mc.a, asp: mc.asp === "hard" ? "" : mc.asp, b: mc.b === "any" ? "" : mc.b }, "aspecto duro", false, true);
-  $("#mcActiveChips").innerHTML = chips;
-  $("#mcActive").hidden = !chips;
+  return chips;
 }
-function setIniPop(open, focusBtn = false) {
-  const p = $("#mcIniPop");
+function setGPop(open, focusBtn = false) {
+  const p = $("#mcGPop");
   if (p.hidden === !open) return;
   p.hidden = !open;
-  $("#mcIniBtn").setAttribute("aria-expanded", String(open));
-  if (open) (p.querySelector("[aria-pressed=true]:not([disabled])") || p.querySelector("button"))?.focus({ preventScroll: true });
-  else if (focusBtn) $("#mcIniBtn").focus({ preventScroll: true });
+  $("#mcGBtn").setAttribute("aria-expanded", String(open));
+  if (!open && mc.gEdit) { mc.gEdit = false; gArm = null; renderMyCharts(); }
+  if (open) (p.querySelector("[aria-pressed=true]") || p.querySelector("button"))?.focus({ preventScroll: true });
+  else if (focusBtn) $("#mcGBtn").focus({ preventScroll: true });
+}
+const mcWide = () => $("#charts").clientWidth >= 940;
+/** Las cartas ordenadas y, si el orden es por signo o por grupo, el rótulo de cada una (para los separadores). */
+function sortMyCharts(all) {
+  const az = (a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }), d = mc.dir, o = mc.order;
+  if (o === "recent") { const r = byRecent(all); return { items: d > 0 ? r : r.reverse(), headOf: null }; }
+  if (bySign(o)) {
+    const lon = (it) => (posReady(it) && !(o === "asc" && it.notime) ? find.pos.get(it.id).lon[o] : null);      // lo que falta, siempre al final
+    const items = [...all].sort((a, b) => { const x = lon(a), y = lon(b); return x === null || y === null ? (x === null) - (y === null) || az(a, b) : (x - y) * d || az(a, b); });
+    return { items, headOf: (it) => { const x = lon(it); return x === null ? (o === "asc" && it.notime ? "Sin hora" : "Sin calcular") : Math.floor(x / 30) % 12; } };
+  }
+  const first = (it) => it.groups?.[0] || "", town = (it) => (it.place || "").split(",")[0];
+  const text = (f) => (a, b) => { const x = f(a), y = f(b); return !x || !y ? !x - !y || az(a, b) : x.localeCompare(y, "es", { sensitivity: "base" }) * d || az(a, b); };
+  const items = [...all].sort(o === "birth" ? (a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) * d || az(a, b)
+    : o === "group" ? text(first) : o === "place" ? text(town) : (a, b) => az(a, b) * d);
+  return { items, headOf: o === "group" ? (it) => first(it) || "Sin grupo" : null };
+}
+const headHTML = (h, n) => (typeof h === "number" ? `<span class="g el-${ELS[h % 4]}" aria-hidden="true">${signHTML(h)}</span>${SIGNS[h]}` : esc(h)) + ` <span class="mt-n">· ${n}</span>`;
+/** La lista en pantallas anchas: una tabla con los títulos fijos arriba. */
+function chartTable(shown, hitsOf, headOf, count) {
+  const t = elx("table", { className: "mt" }), head = elx("thead"), body = elx("tbody"), hr = elx("tr");
+  const COLS = [["", ""], ["az", "Nombre"], ["group", "Grupo"], ["birth", "Nacimiento"], ["place", "Lugar"], ["sun", "Sol"], ["moon", "Luna"], ["asc", "Ascendente"], ["", ""]];
+  for (const [o, label] of COLS) {
+    const th = elx("th", { scope: "col" });
+    if (o) {
+      const on = mc.order === o;
+      const b = elx("button", { type: "button", className: "mt-sort", title: on ? "Dar vuelta el orden" : `Ordenar por ${label}` }, () => { setMcOrder(o, on ? -mc.dir : 1); document.querySelector(`.mt-sort[data-o="${o}"]`)?.focus({ preventScroll: true }); });
+      b.dataset.o = o;
+      b.innerHTML = `${o === "sun" || o === "moon" ? mark(o) : ""}<span>${label}</span><svg class="mt-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="${on && mc.dir < 0 ? "M12 5v14M6.5 13.5 12 19l5.5-5.5" : "M12 19V5M6.5 10.5 12 5l5.5 5.5"}"/></svg>`;
+      th.append(b);
+      th.setAttribute("aria-sort", on ? (mc.dir > 0 ? "ascending" : "descending") : "none");
+    } else th.innerHTML = `<span class="sr">${th === hr.firstChild || !hr.childElementCount ? "Favorita" : "Acciones"}</span>`;
+    hr.append(th);
+  }
+  head.append(hr);
+  let prev;
+  for (const it of shown) {
+    if (headOf) {
+      const h = headOf(it);
+      if (h !== prev) { const tr = elx("tr", { className: "mt-sep" }), th = elx("th", { colSpan: COLS.length, scope: "colgroup" }); th.innerHTML = headHTML(h, count.get(h)); tr.append(th); body.append(tr); prev = h; }
+    }
+    const tr = elx("tr", { className: "mt-row" }, (e) => { if (!e.target.closest("button") && !getSelection()?.toString()) openSaved(it); });
+    tr.dataset.id = it.id;
+    const td = (cls, ...kids) => { const c = elx("td", { className: cls }); c.append(...kids); tr.append(c); return c; };
+    td("mt-star", starBtn(it));
+    const nm = td("mt-nm", elx("button", { type: "button", className: "mt-open", textContent: it.name, title: `Abrir la carta de ${it.name}` }, () => openSaved(it)));
+    if (hitsOf.has(it.id)) nm.append(hitsBox(hitsOf.get(it.id)));
+    td("mt-g", ...(it.groups || []).map((g) => { const x = elx("span", { className: "mt-gr", textContent: g }); x.style.setProperty("--gh", groupHue(g)); return x; }));
+    td("mt-num", [dmyOf(it.date), it.notime ? "sin hora" : String(it.time || "").slice(0, 5)].filter(Boolean).join(" · "));
+    td("mt-pl", (it.place || "").split(",")[0]);
+    const pos = posReady(it) ? find.pos.get(it.id).lon : null;
+    for (const id of ["sun", "moon", "asc"]) {
+      const c = td("mt-sg");
+      if (!pos || (id === "asc" && it.notime)) { c.innerHTML = `<span class="mt-na" title="${pos ? "Sin hora de nacimiento: no se conoce el Ascendente" : "Todavía no se calculó"}">—</span>`; continue; }
+      const x = split(pos[id]);
+      c.title = `${x.deg}°${String(x.min).padStart(2, "0")}′ de ${SIGNS[x.sign]}`;
+      c.innerHTML = `<span class="g el-${ELS[x.sign % 4]}" aria-hidden="true">${signHTML(x.sign)}</span>${SIGNS[x.sign]}`;
+    }
+    const ed = elx("button", { type: "button", className: "hr-b mt-ed", title: "Editar los datos" }, () => openForm("edit", it));
+    ed.innerHTML = PENCIL; ed.setAttribute("aria-label", `Editar ${it.name}`);
+    const box = elx("div", { className: "mt-acts" });
+    box.append(ed, moreBtn(it));
+    td("mt-act", box);
+    body.append(tr);
+  }
+  t.append(head, body);
+  return t;
 }
 function renderMyCharts() {
-  const az = (a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" });
-  const items = mc.order === "recent" ? byRecent(saved.items)
-    : [...saved.items].sort(mc.order === "birth" ? (a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || az(a, b) : az);
-  $("#chartsSub").textContent = items.length ? `${items.length} ${items.length === 1 ? "carta guardada" : "cartas guardadas"} · ${ORDER_WORDS[mc.order]}` : "";
+  const { items, headOf } = sortMyCharts(saved.items);
+  $("#chartsSub").textContent = items.length ? `${items.length} ${items.length === 1 ? "carta guardada" : "cartas guardadas"}` : "";
   $("#navChartsN").textContent = items.length ? String(items.length) : "";
   if (cardMenu.open && !cardMenu.open.isConnected) closeCardMenu(false);
-  // por inicial: un desplegable; las letras sin cartas no se pueden elegir
-  const have = new Set(items.map((it) => initialOf(it.name)));
-  const letters = ["", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""), ...(have.has("#") ? ["#"] : [])];
-  if (mc.letter && !have.has(mc.letter)) mc.letter = "";
-  $("#mcIniCur").textContent = mc.letter ? (mc.letter === "#" ? "Otras" : mc.letter) : "Todas";
-  $("#mcIniBtn").setAttribute("aria-label", `Inicial: ${mc.letter ? (mc.letter === "#" ? "otras" : mc.letter) : "todas"}`);
-  $("#mcIniAll").setAttribute("aria-pressed", String(!mc.letter));
-  $("#mcIniGrid").innerHTML = letters.filter(Boolean).map((l) => `<button type="button" data-l="${l}" aria-pressed="${l === mc.letter}"${have.has(l) ? "" : " disabled"}${l === "#" ? ' aria-label="Otras (no empiezan con letra)"' : ""}>${l}</button>`).join("");
-  $("#mcIniBox").classList.toggle("on", !!mc.letter);
-  $("#mcIniBox").hidden = items.length < 2;
   // por grupo: aparece cuando alguna carta tiene grupo
   const gCount = new Map();
   let noGroup = 0;
@@ -5069,30 +5124,29 @@ function renderMyCharts() {
   }
   if (mc.group && (mc.group === NO_GROUP ? !noGroup : !gCount.has(mc.group))) mc.group = "";
   const gBox = $("#mcGroups");
-  const showGroups = !!gCount.size || mc.gEdit;
-  $("#mcGWrap").hidden = !showGroups;
-  $("#mcGEdit").hidden = !showGroups;
-  gBox.classList.toggle("editing", !!mc.gEdit);
-  const ge = $("#mcGEdit");
-  ge.classList.toggle("gdone", !!mc.gEdit);
-  ge.querySelector("span").textContent = mc.gEdit ? "Listo" : "Editar";
-  ge.setAttribute("aria-label", mc.gEdit ? "Terminar de editar los grupos" : "Editar los grupos");
-  ge.setAttribute("aria-pressed", String(!!mc.gEdit));
+  $("#mcGBox").hidden = !gCount.size && !mc.gEdit;
+  const gName = mc.group === NO_GROUP ? "Sin grupo" : mc.group ? allGroups().find((g) => gkey(g) === mc.group) || "" : "";
+  $("#mcGCur").textContent = gName || "Grupos";
+  const press = (id, on) => $(id).setAttribute("aria-pressed", String(on));
+  press("#mcAll", !mc.fav && !mc.group); press("#mcFav", mc.fav);
+  $("#mcGBtn").classList.toggle("on", !!mc.group);
+  $("#mcGEdit").textContent = mc.gEdit ? "Listo" : "Editar grupos";
+  document.querySelectorAll("#mcView button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === mc.view)));
+  $("#mcOrder").value = mc.order;
   if (mc.gEdit) { paintGroupEdit(gBox, gCount); }
   else {
   const gBtn = (key, label, n) => {
-    const b = elx("button", { type: "button", className: "gchip", disabled: key !== "" && !n }, () => { mc.group = mc.group === key ? "" : key; mc.page = 1; renderMyCharts(); });
+    const b = elx("button", { type: "button", className: "gchip", disabled: key !== "" && !n }, () => { mc.group = mc.group === key ? "" : key; mc.page = 1; setGPop(false, true); renderMyCharts(); });
     if (key && key !== NO_GROUP) { b.style.setProperty("--gh", groupHue(label)); b.append(elx("span", { className: "gdot", ariaHidden: "true" })); }
     b.append(label);
     if (n) b.append(elx("span", { className: "gn", textContent: String(n) }));
     b.setAttribute("aria-pressed", String(mc.group === key));
     return b;
   };
-  gBox.replaceChildren(gBtn("", "Todos", 0),
+  gBox.replaceChildren(gBtn("", "Todos los grupos", 0),
     ...allGroups().map((g) => gBtn(gkey(g), g, gCount.get(gkey(g)) || 0)),
     ...(noGroup && noGroup < items.length ? [gBtn(NO_GROUP, "Sin grupo", noGroup)] : []));
   }
-  requestAnimationFrame(paintGMore);
   $("#mcPanel").hidden = !items.length;
   $("#mcFilters").hidden = !items.length || !mc.posOpen;
   $("#mcPosBtn").setAttribute("aria-expanded", String(!!mc.posOpen && !!items.length));
@@ -5102,30 +5156,31 @@ function renderMyCharts() {
   if (mc.a && mc.b === mc.a) mc.b = "any";
   const cuspMode = !mc.pl && mc.sign !== "all" && mc.house !== "all";
   $("#mcSpill").disabled = angle || mc.house === "all" || cuspMode;
-  paintMcPickers(angle);
+  const posChips = paintMcPickers(angle);
   const posOn = mc.sign !== "all" || mc.house !== "all" || !!mc.a || mc.b !== "any";
-  const needFull = mc.house !== "all" || !!mc.a || mc.b !== "any";
+  const needFull = mc.needFull = mc.house !== "all" || !!mc.a || mc.b !== "any";
   const ready = needFull ? fullReady : posReady;
-  const missing = posOn ? items.filter((it) => !ready(it)) : [];
+  const missing = posOn || bySign(mc.order) ? items.filter((it) => !ready(it)) : [];
   const failed = missing.filter((it) => find.errs.has(it.id));
-  if (posOn && missing.length && !find.running && !failed.length && !isPublic()) runFind(needFull);
+  if (missing.length && !find.running && !failed.length && !isPublic()) runFind(needFull);
   const calc = $("#mcCalc");
-  calc.hidden = !posOn || find.running || !missing.length;
+  calc.hidden = find.running || !missing.length;
   calc.textContent = failed.length ? "Reintentar" : `Calcular posiciones (${missing.length} ${missing.length === 1 ? "carta" : "cartas"})`;
   $("#mcProg").textContent = find.running ? `Calculando posiciones: ${find.done} de ${find.total}` : "";
   $("#mcNote").textContent = "Sin planeta, signo y casa buscan la cúspide («Casa II en Piscis»); solo el signo o solo la casa, cualquier planeta. " +
     "Las posiciones y los aspectos usan los orbes de Configuración; sin aspecto elegido, valen los aspectos duros de los viajes de planetas." +
     (isPublic() ? " Cada carta se calcula una vez: los datos de nacimiento se envían al servidor solo para eso; las posiciones quedan en este navegador." : "");
-  const anyFilter = !!(mc.q.trim() || mc.letter || mc.group || mc.pl || posOn || mc.asp !== "hard");
+  const anyFilter = !!(mc.q.trim() || mc.fav || mc.group || mc.pl || posOn || mc.asp !== "hard");
   $("#mcFiltersSum").textContent = posOn ? "Búsqueda activa" : "";
   $("#mcFilters").classList.toggle("on", posOn);
   $("#mcPosBtn").classList.toggle("on", posOn);
-  $("#mcPosDot").hidden = !posOn;
-  $("#mcClear").hidden = !anyFilter;
+  $("#mcActive").hidden = !anyFilter || !items.length;
+  const chip = (k, label, hue) => `<button type="button" class="pk-chip" data-clear="${k}" aria-label="Quitar: ${esc(label)}">${hue === undefined ? "" : `<span class="gdot" style="--gh:${hue}" aria-hidden="true"></span>`}${esc(label)}<svg class="pk-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
+  $("#mcActiveChips").innerHTML = (mc.q.trim() ? chip("q", `«${mc.q.trim()}»`) : "") + (mc.fav ? chip("fav", "Favoritas") : "") + (mc.group ? chip("group", gName, mc.group === NO_GROUP ? undefined : groupHue(gName)) : "") + posChips;
 
   // filtrar
   const q = fold(mc.q.trim());
-  let list = items.filter((it) => (!q || fold(it.name).includes(q)) && (!mc.letter || initialOf(it.name) === mc.letter) &&
+  let list = items.filter((it) => (!q || fold(it.name).includes(q)) && (!mc.fav || isPinned(it.id)) &&
     (!mc.group || (mc.group === NO_GROUP ? !it.groups?.length : (it.groups || []).some((g) => gkey(g) === mc.group))));
   const hitsOf = new Map();
   if (posOn) {
@@ -5139,20 +5194,35 @@ function renderMyCharts() {
   const pages = Math.max(1, Math.ceil(list.length / MC_PAGE));
   mc.page = Math.min(Math.max(1, mc.page), pages);
   const shown = list.slice((mc.page - 1) * MC_PAGE, mc.page * MC_PAGE);
-  // arriba, en la segunda fila: cuántas hay guardadas y cuántas cumplen la búsqueda; abajo, la página. La fila de la cuenta
-  // queda solo para los avisos (ninguna cumple, faltan calcular, no se pudo calcular).
-  $("#mcStat").innerHTML = items.length ? `<span><b>${items.length}</b> ${items.length === 1 ? "guardada" : "guardadas"}</span>` +
-    (anyFilter ? `<span class="mc-stat-sep" aria-hidden="true"></span><span><b>${list.length}</b> ${list.length === 1 ? "resultado" : "resultados"}</span>` : "") : "";
+  // con filtros, cuántas cumplen; la fila de la cuenta queda solo para los avisos (ninguna cumple, faltan calcular, no se pudo)
+  $("#mcStat").innerHTML = `<b>${list.length}</b> de ${items.length}`;
   const count = $("#mcCount");
   const msgs = [];
   if (!items.length) msgs.push("Todavía no guardaste ninguna carta.");
-  else if (!list.length) msgs.push(posOn && missing.length === items.length ? "Para buscar por posición hace falta calcular las posiciones." : "Ninguna carta cumple la búsqueda.");
-  if (items.length && posOn && missing.length && !find.running) msgs.push(`Faltan calcular ${missing.length} ${missing.length === 1 ? "carta" : "cartas"}.`);
+  else if (!list.length) msgs.push(posOn && missing.length === items.length ? "Para buscar por posición hace falta calcular las posiciones." : mc.fav && !pinIds.length ? "Todavía no hay favoritas. Tocá la estrella de una carta y queda acá." : "Ninguna carta cumple la búsqueda.");
+  if (items.length && missing.length && !find.running) msgs.push(`Faltan calcular ${missing.length} ${missing.length === 1 ? "carta" : "cartas"}.${isPublic() ? " Los datos de nacimiento se envían al servidor solo para eso." : ""}`);
   count.textContent = msgs.join(" ");
   const from = (mc.page - 1) * MC_PAGE + 1, to = Math.min(list.length, mc.page * MC_PAGE);
   $("#mcPageBar").hidden = pages < 2;
   $("#mcPageInfo").innerHTML = pages > 1 ? `Página <b>${mc.page}</b> de <b>${pages}</b> · mostrando ${from}–${to} de ${list.length} ${list.length === 1 ? "carta" : "cartas"}` : "";
-  $("#mcList").replaceChildren(...shown.map((it) => listItem(it, { hits: hitsOf.get(it.id) || [] })));
+  const cnt = new Map();
+  if (headOf) for (const it of list) cnt.set(headOf(it), (cnt.get(headOf(it)) || 0) + 1);
+  const wide = mc.wide = mcWide(), box = $("#mcList");
+  if (!shown.length) box.replaceChildren();
+  else if (mc.view === "list" && wide) box.replaceChildren(chartTable(shown, hitsOf, headOf, cnt));
+  else {                                                 // la grilla, o los renglones de la lista en pantallas angostas
+    const cls = mc.view === "list" ? "home-rows mc-rows" : "hc-cards mc-list", parts = [];
+    let prev, cur = null;
+    for (const it of shown) {
+      const h = headOf ? headOf(it) : "";
+      if (!cur || h !== prev) {
+        if (headOf) { const t = elx("h3", { className: "mc-sep" }); t.innerHTML = headHTML(h, cnt.get(h)); parts.push(t); }
+        parts.push(cur = elx("div", { className: cls })); prev = h;
+      }
+      cur.append(mc.view === "list" ? homeRow(it, { hits: hitsOf.get(it.id) || [] }) : listItem(it, { hits: hitsOf.get(it.id) || [] }));
+    }
+    box.replaceChildren(...parts);
+  }
   // en la versión local las posiciones (Sol, Luna y Ascendente de las tarjetas) se calculan solas
   if (!isPublic() && !find.running && shown.some((it) => !posReady(it) && !find.errs.has(it.id))) runFind(false);
   if (failed.length && !find.running) {
