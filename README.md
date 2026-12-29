@@ -562,14 +562,19 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   cámara hasta mirar la eclíptica de frente, desde su polo norte y con el Ascendente a la izquierda, y el anillo termina justo
   sobre la rueda (`wheelAt` lee dónde está, con su zoom; los planetas van al lugar donde los dibuja, `data-disp`); al abrir,
   el recorrido inverso. Los colores de los signos y los planetas se leen de la rueda y de la CSS.
-  - **Capas** (se recuerdan en `carta:sky3d`): eclíptica, horizonte, meridiano, planetas, ecuador celeste, eje de la Tierra y
+  - **Capas** (se recuerdan en `carta:sky3d`): eclíptica, horizonte, meridiano, planetas, casas, ecuador celeste, eje de la Tierra y
     camino del Sol de hoy. Tocar un nombre, un ángulo o un planeta lo resalta y lo explica.
   - **Horizonte** (al lado de «Esfera»): el mismo cielo **desde adentro**, parado en el lugar. El horizonte queda recto y los signos
     suben por el Este. El color del cielo sale de la altura real del Sol; las estrellas y el perfil del suelo son de adorno. N · E · S · O
     giran la vista, arrastrar mira alrededor y hacia arriba, el zoom (rueda del mouse, + y −, o dos dedos; también en la esfera) llega a mostrar la bóveda entera, y tocar un ángulo o un planeta lleva la vista a él.
     Siempre con cielo propio (no cambia con el tema). El pase entre las dos vistas es animado.
-  - **Guía** (pestaña): «¿Qué es el Ascendente?» en tres pasos, con los datos del cielo que se está viendo; el segundo corre una
-    hora y, al salir, la hora vuelve a donde estaba.
+  - **Casas**: los límites como líneas del cielo del lugar, los rayos y los números (en la esfera) y «Casa N» junto al aro (en el
+    horizonte), en el sistema elegido para la carta. En Placidus cada línea une los puntos que hicieron 1/3 o 2/3 del camino entre el
+    horizonte y el meridiano, así que no se mueven con la hora. `houseCusps` repite los siete sistemas de astro.py para poder animar;
+    con la hora quieta se usan las cúspides del motor. Koch no tiene líneas.
+  - **Guía** (pestaña), dos recorridos de tres pasos con los datos del cielo que se está viendo: **El Ascendente** (el segundo paso corre
+    una hora) y **Las casas** (el segundo sigue al grado que asoma hasta el Medio Cielo; siempre en Placidus). Al salir, la hora vuelve
+    a donde estaba.
   - **Cámara** (en la esfera): fija en el lugar (el aro se bambolea) o **«Seguir la eclíptica»**: la cámara acompaña al aro, que se ve siempre
     abierto y con el Ascendente a la izquierda, y lo que se bambolea es el horizonte. Arrastrar gira; doble clic la vuelve a su lugar.
   - **Hora**: es la misma de «Mover la hora». Si se mueve acá, la carta queda en esa hora al volver (la guardada no cambia).

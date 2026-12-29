@@ -1,11 +1,11 @@
 /* Cielo 3D (cielo3d.js). Usa los colores de la app; los signos y los planetas los toma de la rueda. */
 .sky3d {
-  --s3-horizon: #0E8C93; --s3-meridian: #2F78C4; --s3-equator: #8A5BC0; --s3-sun: #B9780C;
+  --s3-horizon: #0E8C93; --s3-meridian: #2F78C4; --s3-equator: #8A5BC0; --s3-houses: #B54A22; --s3-sun: #B9780C;
   position: fixed; z-index: 34; inset: var(--tb-h) 0 0 0; overflow: hidden; color: var(--ink); font-family: var(--sans);
   display: grid; grid-template-columns: minmax(0, 1fr) 340px; opacity: var(--s3-veil, 1);
 }
-:root[data-theme="dark"] .sky3d { --s3-horizon: #4FD6DA; --s3-meridian: #7DB8F5; --s3-equator: #C3A1F2; --s3-sun: #F0C25A; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme]) .sky3d { --s3-horizon: #4FD6DA; --s3-meridian: #7DB8F5; --s3-equator: #C3A1F2; --s3-sun: #F0C25A; } }
+:root[data-theme="dark"] .sky3d { --s3-horizon: #4FD6DA; --s3-meridian: #7DB8F5; --s3-equator: #C3A1F2; --s3-houses: #FFAE86; --s3-sun: #F0C25A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .sky3d { --s3-horizon: #4FD6DA; --s3-meridian: #7DB8F5; --s3-equator: #C3A1F2; --s3-houses: #FFAE86; --s3-sun: #F0C25A; } }
 .sky3d[hidden] { display: none; }
 .s3-cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .s3-cv:active { cursor: grabbing; }
@@ -54,11 +54,15 @@
 :root[data-theme="dark"] .s3-k-ecliptic { border-color: #5C5AA0; }
 .s3-k-horizon { border-color: var(--s3-horizon); } .s3-k-meridian { border-color: var(--s3-meridian); }
 .s3-k-equator { border-color: var(--s3-equator); } .s3-k-sunpath { border-color: var(--s3-sun); }
+.s3-k-houses { border-color: var(--s3-houses); }
 .s3-k-planets { width: 14px; height: 14px; margin: 0 6px; border: 0; border-radius: 50%; background: #E4866C; }
 .s3-sw { position: relative; flex: none; width: 42px; height: 24px; padding: 0; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--field); transition: background .15s; }
 .s3-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink-2); transition: transform .15s; }
 .s3-sw[aria-checked="true"] { background: var(--accent-2); border-color: var(--accent-2); }
 .s3-sw[aria-checked="true"]::after { transform: translateX(18px); background: var(--accent-ink); }
+.s3-guides { display: flex; gap: 6px; margin: 6px 0 4px; }
+.sky3d .s3-guides button { flex: 1; min-height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 99px; background: transparent; font-size: calc(14px * var(--fs)); }
+.sky3d .s3-guides button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-2); font-weight: 600; }
 .s3-count { margin: 8px 0 2px; color: var(--ink-2); font-size: calc(13.5px * var(--fs)); }
 .sky3d h4 { margin: 0; font-size: calc(18px * var(--fs)); font-weight: 600; line-height: 1.3; }
 .s3-gtext, .s3-gfact { margin: 10px 0 0; font-size: calc(15px * var(--fs)); line-height: 1.55; }

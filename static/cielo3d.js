@@ -47,6 +47,48 @@ export function ascOf(armc, lat, eps) {
   return toLocal(a, 0, armc, f, eps)[0] >= 0 ? a : norm(a + 180);
 }
 
+const decOf = (lon, eps) => Math.asin(clamp(sin(eps) * sin(lon), -1, 1)) / D;
+/** Semiarco diurno (grados de giro entre el horizonte y el meridiano, por arriba) de una declinación. */
+export const semiArc = (dec, lat) => Math.acos(clamp(-Math.tan(lat * D) * Math.tan(dec * D), -1, 1)) / D;
+/** Placidus no existe cerca de los polos: ahí el motor usa Porfirio (el mismo límite que astro.py). */
+export const houseSystem = (sys, lat) => ((sys === "P" || sys === "K") && Math.abs(lat) > 66 ? "O" : sys);
+/** Las 12 cúspides, como las da el motor (se compara con Swiss Ephemeris en las pruebas). Sirve para animar entre un cálculo y otro. */
+export function houseCusps(system, armc, lat, eps) {
+  const sys = houseSystem(system, lat), asc = ascOf(armc, lat, eps), mc = mcOf(armc, eps), six = (c10, c11, c12, c1, c2, c3) => [c1, c2, c3, c10 + 180, c11 + 180, c12 + 180, c1 + 180, c2 + 180, c3 + 180, c10, c11, c12].map(norm);
+  if (sys === "E") return Array.from({ length: 12 }, (_, i) => norm(asc + i * 30));
+  if (sys === "W") return Array.from({ length: 12 }, (_, i) => norm(Math.floor(asc / 30) * 30 + i * 30));
+  if (sys === "O") { const a = norm(asc - mc) / 3, b = norm(mc + 180 - asc) / 3; return six(mc, mc + a, mc + 2 * a, asc, asc + b, asc + 2 * b); }
+  if (sys === "K") { const sa = semiArc(decOf(mc, eps), lat) / 3, at = (x) => ascOf(norm(armc + x), lat, eps); return six(mc, at(-2 * sa), at(-sa), asc, at(sa), at(2 * sa)); }
+  if (sys === "P") {
+    const cusp = (f, day) => {                          // el grado que ya recorrió esa parte de su semiarco
+      let ra = armc + (day ? 90 * f : 180 - 90 * f), lon = 0;
+      for (let i = 0; i < 60; i++) { lon = mcOf(norm(ra), eps); const sa = semiArc(decOf(lon, eps), lat), r2 = armc + (day ? sa * f : 180 - (180 - sa) * f), d = r2 - ra; ra += d * 0.85; if (Math.abs(d) < 1e-7) break; }
+      return lon;
+    };
+    return six(mc, cusp(1 / 3, true), cusp(2 / 3, true), asc, cusp(2 / 3, false), cusp(1 / 3, false));
+  }
+  // Regiomontano y Campanus: planos que pasan por el Norte y el Sur del horizonte
+  const plane = (E, U) => { const a = toLocal(0, 0, armc, lat, eps), b = toLocal(90, 0, armc, lat, eps), n = (v) => v[2] * E - v[0] * U; const l = norm(Math.atan2(-n(a), n(b)) / D), v = toLocal(l, 0, armc, lat, eps); return v[0] * E + v[2] * U >= 0 ? l : norm(l + 180); };
+  const at = (i) => { if (sys === "C") return plane(cos(i * 30), sin(i * 30)); const r = armc + 90 - i * 30, v = eqToLocal(cos(r), sin(r), 0, armc, lat); return plane(v[0], v[2]); };
+  return six(mc, at(2), at(1), asc, at(-1), at(-2));
+}
+/** Los límites entre casas como líneas del cielo del lugar (sin el horizonte ni el meridiano): [[Este, Norte, Arriba], …] por línea. */
+export function houseLines(system, cusps, armc, lat, eps, reach = 86) {       // reach: hasta qué distancia del ecuador (o del aro) llegan
+  const sys = houseSystem(system, lat), N = 40, out = [];
+  if (sys === "K") return out;                            // Koch no divide el cielo con líneas: solo da los puntos del aro
+  if (sys === "P") {                                      // cada punto está a 1/3 o 2/3 del camino entre el meridiano y el horizonte
+    const lim = Math.min(reach, (90 - Math.abs(lat)) * 0.985);
+    for (const day of [true, false]) for (const f of [-2 / 3, -1 / 3, 1 / 3, 2 / 3]) out.push(Array.from({ length: N + 1 }, (_, i) => { const dec = lim * Math.sin((i / N - 0.5) * Math.PI), sa = semiArc(dec, lat), ra = day ? sa * f : 180 + (180 - sa) * f; return eqToLocal(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec), 0, lat); }));
+    return out;
+  }
+  cusps.forEach((c, i) => {
+    if (i % 3 === 0 && !["E", "W"].includes(sys)) return;
+    if (sys === "R" || sys === "C") { const v = toLocal(c, 0, armc, lat, eps), n = Math.hypot(v[0], v[2]) || 1; out.push(Array.from({ length: N + 1 }, (_, j) => { const a = (j / N) * 180; return [sin(a) * v[0] / n, cos(a), sin(a) * v[2] / n]; })); }
+    else out.push(Array.from({ length: N + 1 }, (_, j) => toLocal(c, -reach + (j / N) * 2 * reach, armc, lat, eps)));
+  });
+  return out;
+}
+
 // cámaras: matriz [derecha, arriba, hacia quien mira] ↔ cuaternión, para girar de una a otra por el camino más corto
 function toQuat([r, u, t]) {
   const m = [r[0], r[1], r[2], u[0], u[1], u[2], t[0], t[1], t[2]], tr = m[0] + m[4] + m[8];
@@ -115,6 +157,7 @@ const INFO = {
   horizon: ["Horizonte", "El plano donde estás parado. Separa lo que se ve (arriba) de lo que queda oculto bajo tus pies. Donde corta la eclíptica están el Ascendente y el Descendente."],
   meridian: ["Meridiano", "La línea que va de Norte a Sur pasando justo sobre tu cabeza. No se mueve mientras no te muevas. Donde corta la eclíptica están el Medio Cielo y el Fondo del Cielo."],
   planets: ["Planetas", "Dónde se ve cada uno. Van cerca de la eclíptica pero no justo sobre ella: la carta natal muestra su lugar a lo largo del aro y deja afuera esa distancia. El Sol se ve siempre."],
+  houses: ["Casas", ""],
   equator: ["Ecuador celeste", "El ecuador de la Tierra, agrandado hasta el cielo. La eclíptica lo cruza en 0° de Aries y 0° de Libra: los equinoccios."],
   axis: ["Eje de la Tierra", "Alrededor de esta línea parece girar todo el cielo en un día. El polo que asoma está tan alto sobre el horizonte como tu latitud."],
   sunpath: ["Camino del Sol de hoy", "Lo que recorre el Sol en este día. La parte de arriba del horizonte es el día; la de abajo, la noche."],
@@ -123,7 +166,17 @@ const INFO = {
   dsc: ["Descendente", "El punto de la eclíptica que se está poniendo por el lado Oeste. Está siempre opuesto al Ascendente."],
   ic: ["Fondo del Cielo", "Donde la eclíptica cruza el meridiano por abajo, bajo tus pies. Está siempre opuesto al Medio Cielo."],
 };
-const LAYERS = ["ecliptic", "horizon", "meridian", "planets", "equator", "axis", "sunpath"];
+const LAYERS = ["ecliptic", "horizon", "meridian", "planets", "houses", "equator", "axis", "sunpath"];
+const HOUSES_INFO = {
+  P: "Cada una es un tercio de lo que tarda un grado del cielo en ir del horizonte al meridiano, o del meridiano al horizonte. Las líneas marcan esos tercios.",
+  K: "Se reparten según el tiempo que tarda en subir el grado del Medio Cielo. Este sistema da los puntos del aro, pero no líneas en el cielo.",
+  O: "Cada cuarto de eclíptica, entre un ángulo y el siguiente, se parte en tres tramos iguales.",
+  R: "El ecuador celeste se parte en doce tramos iguales, y desde ahí se trazan líneas hacia el Norte y el Sur del horizonte.",
+  C: "El círculo que pasa por el Este, el cenit y el Oeste se parte en doce tramos iguales, y desde ahí se trazan líneas hacia el Norte y el Sur del horizonte.",
+  E: "Doce tramos iguales de 30° contados desde el Ascendente.",
+  W: "Cada casa es un signo entero, empezando por el del Ascendente.",
+};
+const SYS_NAME = { P: "Placidus", K: "Koch", O: "Porfirio", R: "Regiomontano", C: "Campanus", E: "Casas iguales", W: "Signos enteros" };
 const ANGLES = ["asc", "mc", "dsc", "ic"];
 const LABEL = { asc: "Asc", mc: "MC", dsc: "Dsc", ic: "IC" };
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -132,7 +185,7 @@ const DIRS = [["N", 0, "Norte"], ["E", 90, "Este"], ["S", 180, "Sur"], ["O", 270
 const ROSE = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO" };
 // color del cielo según la altura del Sol: [altura, arriba, junto al horizonte]
 const SKY = [[-18, [5, 11, 22], [11, 24, 41]], [-12, [8, 20, 42], [30, 45, 78]], [-6, [19, 38, 74], [96, 88, 124]], [-0.8, [47, 84, 136], [205, 150, 128]], [6, [63, 125, 190], [186, 208, 220]], [20, [59, 130, 200], [178, 215, 240]]];
-const LIGHT = "#EDF5FC", GOLD = "#F1D48A", CYAN = "#5FE0E4";
+const LIGHT = "#EDF5FC", HOUSE = "#FFB08A", GOLD = "#F1D48A", CYAN = "#5FE0E4";
 const FIELD_MAX = 250, FIELD_MAX_PHONE = 205;                                   // lo más abierto de «Horizonte»: entra toda la bóveda, del horizonte al cenit y más
 const R1 = 270 / 310, RP = 251 / 310;                    // el anillo de signos y los planetas, con los radios de wheel.js
 const EARTH = 0.2, DIST = 4.6;
@@ -181,7 +234,7 @@ export function createSky3d(box, hooks) {
       <div class="s3-scroll">
         <div id="s3-capas" role="tabpanel" aria-labelledby="s3tab-capas">${LAYERS.map((k) => `<div class="s3-row"><button type="button" class="s3-name" data-sel="${k}" aria-pressed="false"><i class="s3-k s3-k-${k}"></i>${INFO[k][0]}</button><button type="button" class="s3-sw" role="switch" data-layer="${k}" aria-label="Mostrar: ${INFO[k][0]}"></button></div>`).join("")}</div>
         <div id="s3-ang" role="tabpanel" aria-labelledby="s3tab-ang" hidden>${ANGLES.map((k) => `<div class="s3-row"><button type="button" class="s3-name" data-sel="${k}" aria-pressed="false">${INFO[k][0]}</button><span class="s3-val" data-val="${k}"></span></div>`).join("")}</div>
-        <div id="s3-guia" role="tabpanel" aria-labelledby="s3tab-guia" hidden><p class="s3-count"></p><h4></h4><p class="s3-gtext" aria-live="polite"></p><p class="s3-gfact" aria-live="polite"></p>
+        <div id="s3-guia" role="tabpanel" aria-labelledby="s3tab-guia" hidden><div class="s3-guides" role="group" aria-label="Elegir la guía"><button type="button" data-guide="asc">El Ascendente</button><button type="button" data-guide="houses">Las casas</button></div><p class="s3-count"></p><h4></h4><p class="s3-gtext" aria-live="polite"></p><p class="s3-gfact" aria-live="polite"></p>
           <div class="s3-gnav"><button type="button" data-g="-1">Anterior</button><button type="button" data-g="1">Siguiente</button></div></div>
         <p class="s3-info" aria-live="polite"></p>
         <div class="s3-lat"><label for="s3lat">Latitud</label><output class="s3-latv"></output>
@@ -192,7 +245,7 @@ export function createSky3d(box, hooks) {
       <button type="button" class="s3-chart">Ver carta natal <span aria-hidden="true">→</span></button>
     </aside>`;
   // vista: 0 = la esfera desde afuera … 1 = desde el lugar; `look`: hacia dónde se mira, cuánto se levanta la vista y el zoom
-  let view = "sphere", dive = 0, look = { az: 90, up: 0, zoom: 1 }, lookTo = null, guide = -1, guideT = 0, guideRun = 0;
+  let view = "sphere", dive = 0, look = { az: 90, up: 0, zoom: 1 }, lookTo = null, guide = -1, guideT = 0, guideRun = 0, guideId = "asc", track = null, hadHouses = false;
   const q = (s) => box.querySelector(s), qa = (s) => [...box.querySelectorAll(s)];
   const cv = q(".s3-cv"), g = cv.getContext("2d"), timeIn = q(".s3-time"), latIn = q("#s3lat");
   const IC_PLAY = ic('<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>'), IC_BACK = ic('<path d="M16 5.5v13L5.5 12Z" fill="currentColor"/>'), IC_PAUSE = ic('<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>');
@@ -209,8 +262,18 @@ export function createSky3d(box, hooks) {
   function sky() {
     const armc = armcNow(), exact = Math.abs(t) < 0.5 && Math.abs(lat - home) < 0.01;
     const asc = exact ? base.chart.angles.asc : ascOf(armc, lat, eps), mc = exact ? base.chart.angles.mc : mcOf(armc, eps);
-    return { armc, asc, mc, dsc: norm(asc + 180), ic: norm(mc + 180), bodies: base.chart.bodies.map((b) => ({ ...b, lon: norm(b.lon + (b.speed || 0) * t / 1440) })) };
+    const own = base.chart.houses.system, sys = houseSystem(guideId === "houses" && guide >= 0 ? "P" : own, lat);
+    const cusps = exact && sys === own ? base.chart.houses.cusps : houseCusps(sys, armc, lat, eps);
+    return { armc, asc, mc, sys, cusps, dsc: norm(asc + 180), ic: norm(mc + 180), bodies: base.chart.bodies.map((b) => ({ ...b, lon: norm(b.lon + (b.speed || 0) * t / 1440) })) };
   }
+  /** Líneas entre casas. Las de Placidus dependen solo de la latitud: quedan quietas en el cielo mientras los signos las cruzan. */
+  let linesKey = "", linesNow = [];
+  function linesOf(k, reach) {
+    const key = k.sys === "P" ? `P${reach}|${lat.toFixed(3)}` : `${k.sys}${reach}|${lat.toFixed(3)}|${k.armc.toFixed(4)}`;
+    if (key !== linesKey) { linesKey = key; linesNow = houseLines(k.sys, k.cusps, k.armc, lat, eps, reach); }
+    return linesNow;
+  }
+  const houseMid = (k, i) => k.cusps[i] + (norm(k.cusps[(i + 1) % 12] - k.cusps[i]) || 360) / 2;
   /** Al soltar la hora: las posiciones exactas del motor (mientras se mueve, los planetas avanzan con su velocidad). */
   function settleSoon() {
     clearTimeout(settle);
@@ -248,7 +311,7 @@ export function createSky3d(box, hooks) {
     const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
     pal = {
       bg, ink: rgb(v("--ink")), ink2: rgb(v("--ink-2")), dark: lum(bg) < 110, signs, glyph: signs.map((c) => (lum(c) < 140 ? rgb(v("--ring-ink")) : rgb(v("--ink")))),
-      horizon: rgb(v("--s3-horizon")), meridian: rgb(v("--s3-meridian")), eq: rgb(v("--s3-equator")), sun: rgb(v("--s3-sun")), font: cs.fontFamily, body: {},
+      horizon: rgb(v("--s3-horizon")), meridian: rgb(v("--s3-meridian")), eq: rgb(v("--s3-equator")), house: rgb(v("--s3-houses")), sun: rgb(v("--s3-sun")), font: cs.fontFamily, body: {},
     };
     const s = document.createElement("i"); box.append(s);
     for (const id of Object.keys(BODY_SVG)) { s.className = `pb-${id}`; const c = getComputedStyle(s); pal.body[id] = [c.getPropertyValue("--pb-bg").trim() || "#D5DBE0", c.getPropertyValue("--pb-fg").trim() || "#222"]; }
@@ -354,7 +417,7 @@ export function createSky3d(box, hooks) {
     const ecl = (lon, r = 1, b = 0) => mul(toLocal(lon, b, k.armc, lat, eps), r);
     const eqv = (ra, dec, r = 1) => mul(eqToLocal(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec), k.armc, lat), r);
     const near = M[2][2] >= 0 ? 1 : -1;                  // qué mitad queda del lado de quien mira: la de arriba o la de abajo del horizonte
-    const dim = (...keys) => (!sel || keys.includes(sel) || m > 0 ? 1 : 0.22);
+    const dim = (...keys) => (!sel || sel === "houses" || keys.includes(sel) || m > 0 ? 1 : 0.22);
     const items = [];                                     // { n: mitad cercana, z, f }
     const add = (v, f, dz = 0) => items.push({ n: v[2] * near >= 0, z: dot(v, M[2]) + dz, f });
 
@@ -398,6 +461,7 @@ export function createSky3d(box, hooks) {
       for (const a of [45, 90, 135]) ring((u) => { const w = u * 360; return [cos(w) * sin(a), cos(w) * cos(a), sin(w)]; }, faint, 0.8, 0.45 * local, { N: 72, dash: false });
       for (const h of [-45, 45]) ring((u) => [cos(h) * sin(u * 360), cos(h) * cos(u * 360), sin(h)], faint, 0.8, 0.45 * local, { N: 72, dash: false });
       if (on.meridian) ring((u) => [0, cos(u * 360), sin(u * 360)], css3(pal.meridian), sel === "meridian" ? 3.6 : 2.2, local * dim("meridian", "mc", "ic"));
+      if (on.houses) for (const l of linesOf(k, 32)) ring((u) => l[Math.round(u * (l.length - 1))], css3(pal.house), sel === "houses" ? 2.2 : 1.4, local * dim("houses") * 0.85, { N: l.length - 1 });
       if (on.equator) ring((u) => eqv(u * 360, 0), css3(pal.eq), sel === "equator" ? 3 : 1.6, local * dim("equator"));
       if (on.sunpath) {
         const s = k.bodies.find((b) => b.id === "sun"), dec = Math.asin(sin(eps) * sin(s.lon)) / D;
@@ -435,6 +499,18 @@ export function createSky3d(box, hooks) {
       marks.forEach((path, id) => path && items.push({ n: id < 2, z: id % 2 ? -0.98 : 0.0001, f: () => { g.globalAlpha = al * 0.75; g.strokeStyle = css3(pal.ink2); g.lineWidth = 0.8; g.stroke(path); } }));
     }
 
+    // las casas en el plano del aro: los rayos y los números, donde los dibuja la rueda (al pasar a la carta aparecen siempre)
+    const hv = Math.max(on.houses ? local * dim("houses") : 0, clamp((m - 0.6) * 3.2, 0, 1));
+    if (hv > 0) {
+      const col = css3(mix(pal.house, pal.ink2, clamp(m * 1.6, 0, 1)));
+      k.cusps.forEach((c, i) => {
+        const a = ecl(c, 150 / 310), b = ecl(c, R1), pa = pr(a), pb = pr(b);
+        if (i % 3 || k.sys === "W" || k.sys === "E") add(mul(b, 0.99), () => seg(pa, pb, col, 1.2, hv * (b[2] < 0 ? lerp(1, 0.55, local) : 1) * 0.8));
+        const v = ecl(houseMid(k, i), lerp(0.6, 161 / 310, e)), p = pr(v);
+        add(v, () => text(String(i + 1), p, lerp(15, 13 * P1.S / 310, e), col, hv * (v[2] < 0 ? lerp(1, 0.65, local) : 1), 600), 0.06);
+      });
+    }
+
     // planetas, en su lugar real (también con su distancia a la eclíptica); si están muy juntos se separan un poco, como en la rueda
     const wheelDisp = target?.disp;
     const pick = [];
@@ -454,6 +530,10 @@ export function createSky3d(box, hooks) {
         if (BODY_SVG[b.id]) glyph(BODY_SVG[b.id], p[0], p[1], r * 1.32, pal.body[b.id][1], 2);
       }, 0.03);
       if (m === 0) pick.push({ id: b.id, x: p[0], y: p[1], r: Math.max(16, r) });
+    }
+    if (track !== null && local > 0) {                     // el grado que sigue la guía
+      const p = pr(ecl(track, 1.0));
+      add(ecl(track), () => { g.globalAlpha = 1; g.fillStyle = css3(pal.house); g.strokeStyle = css3(pal.bg); g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 8, 0, 7); g.fill(); g.stroke(); }, 0.2);
     }
 
     // de atrás para adelante: la mitad de atrás del horizonte, la Tierra, el plano del horizonte y la mitad de adelante
@@ -527,7 +607,7 @@ export function createSky3d(box, hooks) {
     const eqv = (ra, dec) => eqToLocal(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec), k.armc, lat);
     const pr = (v) => { const p = lookProject(v, look.az); return [cx + s * p[0], y0 - s * p[1], p[2]]; };
     const aa = (az, alt) => [cos(alt) * sin(az), cos(alt) * cos(az), sin(alt)];
-    const deg = s * D, dim = (...keys) => (!sel || keys.includes(sel) ? 1 : guide >= 0 ? 0.8 : 0.4), seen = (p) => p[2] > -0.86;
+    const deg = s * D, dim = (...keys) => (!sel || sel === "houses" || keys.includes(sel) ? 1 : guide >= 0 ? 0.8 : 0.4), seen = (p) => p[2] > -0.86;
     const inView = (p, m2 = 30) => seen(p) && p[0] > -m2 && p[0] < VW + m2 && p[1] > -m2 && p[1] < VH + m2;
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
 
@@ -571,6 +651,7 @@ export function createSky3d(box, hooks) {
     for (let a = 15; a < 90; a += 15) { const p = pr(aa(face, a)); if (inView(p, 0)) text(`${a}°`, p[0] + 8, p[1] - 8, 11, LIGHT, 0.6, 400, "left"); }
 
     if (on.meridian) { curve((u) => [0, cos(u * 360 - 90), sin(u * 360 - 90)], 160, "#8FC4FF", sel === "meridian" ? 3.6 : 2.2, dim("meridian", "mc", "ic")); const z = pr([0, 0, 1]); if (inView(z, 0)) { g.globalAlpha = 1; g.fillStyle = "#8FC4FF"; g.beginPath(); g.arc(z[0], z[1], 3.5, 0, 7); g.fill(); text("Cenit", z[0] + 12, z[1], 12, LIGHT, 0.85, 500, "left"); } }
+    if (on.houses) for (const l of linesOf(k, 86)) curve((u) => l[Math.round(u * (l.length - 1))], l.length - 1, HOUSE, sel === "houses" ? 2.6 : 1.7, dim("houses") * 0.9);
     if (on.equator) curve((u) => eqv(u * 360, 0), 180, "#CDB0F7", sel === "equator" ? 3 : 1.7, dim("equator"));
     if (on.sunpath) { const dec = Math.asin(sin(eps) * sin(sunB.lon)) / D; curve((u) => eqv(u * 360, dec), 180, "#FFD27A", sel === "sunpath" ? 3.2 : 1.9, dim("sunpath")); }
     if (on.axis) for (const z of [1, -1]) { const v = eqv(0, 90 * z), p = pr(v); if (inView(p)) { const al = dim("axis") * (v[2] < 0 ? 0.55 : 1); g.globalAlpha = al; g.strokeStyle = LIGHT; g.lineWidth = 1.6; g.beginPath(); g.arc(p[0], p[1], 6, 0, 7); g.moveTo(p[0] - 11, p[1]); g.lineTo(p[0] + 11, p[1]); g.moveTo(p[0], p[1] - 11); g.lineTo(p[0], p[1] + 11); g.stroke(); text(z > 0 ? "Polo Norte celeste" : "Polo Sur celeste", p[0], p[1] + 20, 12, LIGHT, al); } }
@@ -583,6 +664,11 @@ export function createSky3d(box, hooks) {
       const t2 = `${LABEL[id]} · ${SIGNS[split(k[id]).sign]} ${fmtPos(k[id])}`; g.font = `600 13.5px ${pal.font}`;
       const w = g.measureText(t2).width + 22, bx = clamp(p[0] - w / 2, 6, VW - w - 6), down = p[1] < 96, by = down ? p[1] + 22 : p[1] - 58;
       tags[id] = { p, t2, w, bx, down, by }; used.push([bx, by, bx + w, by + 30], [p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9]);
+    }
+    if (track !== null) { const p = pr(ecl(track)); used.push([p[0] - 14, p[1] - 14, p[0] + 14, p[1] + 14]); }
+    if (on.houses) for (let i = 0; i < 12; i++) {         // el número de cada casa, al costado del aro
+      const lon = houseMid(k, i), v = ecl(lon), c = [ecl(lon, 6.5), ecl(lon, -6.5)].map(pr).sort((a, b) => a[1] - b[1]).find((p) => inView(p, -14) && free(p[0], p[1], 64, 24));
+      if (c) text(`Casa ${i + 1}`, c[0], c[1], 14.5, HOUSE, dim("houses") * (v[2] < 0 ? 0.7 : 1), 700);
     }
     for (const b of k.bodies) if (on.planets || b.id === "sun") { const p = pr(ecl(b.lon, b.blat || 0)); if (inView(p)) used.push([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9]); }
 
@@ -627,6 +713,10 @@ export function createSky3d(box, hooks) {
       pick.push({ id: b.id, x: p[0], y: p[1], r: 18 });
     }
     for (const n of signNames) name(...n);
+    if (track !== null) {
+      const p = pr(ecl(track));
+      if (inView(p)) { g.globalAlpha = 1; g.fillStyle = HOUSE; g.strokeStyle = "#0A1626"; g.lineWidth = 2.5; g.beginPath(); g.arc(p[0], p[1], 10, 0, 7); g.fill(); g.stroke(); }
+    }
     for (const id of ANGLES) {
       if (!tags[id]) continue;
       const { p, t2, w, bx, down, by } = tags[id], main = id === "asc", al = dim(id, id === "asc" || id === "dsc" ? "horizon" : "meridian", "ecliptic");
@@ -654,11 +744,11 @@ export function createSky3d(box, hooks) {
     const k = sky(), b = k.bodies.find((x) => x.id === id), v = b ? toLocal(b.lon, b.blat || 0, k.armc, lat, eps) : k[id] !== undefined ? toLocal(k[id], 0, k.armc, lat, eps) : null;
     if (v) lookAt(azOf(v), altOf(v));
   }
-  async function setView(to) {
+  async function setView(to, keep = false) {
     if (view === to || busy) return;
     view = to; paintView();
     if (to === "horizon") { const k = sky(); look = { az: Math.round(azOf(toLocal(k.asc, 0, k.armc, lat, eps)) / 90) * 90, up: 0, zoom: 1 }; lookTo = null; }
-    else if (guide >= 0) endGuide();
+    else if (guide >= 0 && !keep) endGuide();
     busy = true;
     try { await tween(dive, to === "horizon" ? 1 : 0, 1100, (v) => { dive = v; }); } finally { dive = to === "horizon" ? 1 : 0; busy = false; need(); }
   }
@@ -669,41 +759,80 @@ export function createSky3d(box, hooks) {
   }
 
   // ---------- guía: ¿qué es el Ascendente? ----------
-  const GUIDE = [
-    ["¿Qué es el Ascendente?", "Estás parado en el lugar de nacimiento, mirando hacia donde sale el Sol. El aro de los signos corta el horizonte en un punto: ese grado, que justo está asomando, es el Ascendente."],
-    ["¿Por qué importa la hora?", "La Tierra gira, y todo el aro va subiendo. En cada momento asoma otro grado. Mirá lo que pasa en una hora."],
-    ["Del cielo a la carta", "La carta es este mismo aro visto de frente. El Ascendente va siempre a la izquierda, y desde ahí se cuentan las casas. Lo que está sobre el horizonte queda en la mitad de arriba."],
-  ];
+  const GUIDES = {
+    asc: [
+      ["¿Qué es el Ascendente?", "Estás parado en el lugar de nacimiento, mirando hacia donde sale el Sol. El aro de los signos corta el horizonte en un punto: ese grado, que justo está asomando, es el Ascendente."],
+      ["¿Por qué importa la hora?", "La Tierra gira, y todo el aro va subiendo. En cada momento asoma otro grado. Mirá lo que pasa en una hora."],
+      ["Del cielo a la carta", "La carta es este mismo aro visto de frente. El Ascendente va siempre a la izquierda, y desde ahí se cuentan las casas. Lo que está sobre el horizonte queda en la mitad de arriba."],
+    ],
+    houses: [
+      ["¿Qué son las casas?", "Los signos dividen el aro. Las casas dividen el cielo de tu lugar: el horizonte y el meridiano lo cortan en cuatro, y cada cuarto se parte en tres. Los signos pasan; las casas se quedan quietas."],
+      ["Cada casa es un tramo de tiempo", "Seguí al punto naranja: es el grado que asoma ahora. Sube, cruza la casa 12, la 11 y la 10, y llega al meridiano. En Placidus, las tres le llevan el mismo tiempo."],
+      ["¿Por qué unas son más grandes?", "Para cada grado, las tres casas duran lo mismo. Pero el aro sube torcido, así que en unas entra más zodíaco que en otras. En la carta, que dibuja el aro parejo, eso se ve como casas de distinto tamaño."],
+    ],
+  };
+  // qué se resalta y desde dónde se mira en cada paso
+  const GUIDE_VIEW = { asc: ["horizon", "horizon", "horizon"], houses: ["sphere", "horizon", "sphere"] };
   const posText = (lon) => `${SIGNS[split(lon).sign]} ${fmtPos(lon)}`;
-  async function startGuide(n) {
+  async function startGuide(id, n) {
     if (busy) return;
-    const my = ++guideRun; if (guide === 1) { t = guideT; }
+    if (guide >= 0 && id !== guideId) endGuide();
+    const my = ++guideRun, steps = GUIDES[id]; if (guide === 1) t = guideT;
     if (play) setPlay(0);
-    guide = n; guideT = t; sel = "asc"; latTo = null; paintSel();
-    setText(q(".s3-count"), `Paso ${n + 1} de ${GUIDE.length}`); setText(q("#s3-guia h4"), GUIDE[n][0]); setText(q(".s3-gtext"), GUIDE[n][1]);
-    const [prev, next] = qa("[data-g]"); prev.hidden = n === 0; setText(next, n === GUIDE.length - 1 ? "Ver carta natal" : "Siguiente");
-    if (view !== "horizon") await setView("horizon");
+    if (guide < 0) hadHouses = on.houses;
+    guideId = id; guide = n; guideT = t; sel = id; track = null; latTo = null;
+    if (id === "houses") { on.houses = true; paintLayers(); if (Math.abs(lat) > 60 && Math.abs(home) <= 60) lat = home; }
+    paintSel();
+    qa("[data-guide]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.guide === id)));
+    setText(q(".s3-count"), `Paso ${n + 1} de ${steps.length}`); setText(q("#s3-guia h4"), steps[n][0]); setText(q(".s3-gtext"), steps[n][1]); setText(q(".s3-gfact"), "");
+    const [prev, next] = qa("[data-g]"); prev.hidden = n === 0; setText(next, n === steps.length - 1 ? "Ver carta natal" : "Siguiente");
+    if (view !== GUIDE_VIEW[id][n]) await setView(GUIDE_VIEW[id][n], true);
     if (my !== guideRun || !open) return;
-    lookAtPoint("asc"); fact(); need();
-    if (n === 1) {
-      clearTimeout(settle); seq++;
-      const from = sky().asc, t0 = guideT; setText(q(".s3-gfact"), "");
-      await new Promise((ok) => setTimeout(ok, still() ? 0 : 700));
-      await tween(0, 60, 6000, (v) => { if (my === guideRun) { t = t0 + v; if (v === 60 || Math.random() < 0.25) paint(); } });
-      if (my !== guideRun || !open) return;
-      const to = sky().asc;
-      setText(q(".s3-gfact"), `En esta hora pasó de ${posText(from)} a ${posText(to)}: ${Math.round(norm(to - from))}°. No todos los signos tardan lo mismo: depende del signo y de la latitud.`);
-      need();
-    }
+    fact(); need();
+    if (id === "asc") lookAtPoint("asc");
+    if (n === 1) { clearTimeout(settle); seq++; if (id === "asc") await anHour(my); else await oneDegree(my); }
+  }
+  /** Ascendente, paso 2: corre una hora. */
+  async function anHour(my) {
+    const from = sky().asc, t0 = guideT;
+    await new Promise((ok) => setTimeout(ok, still() ? 0 : 700));
+    await tween(0, 60, 6000, (v) => { if (my === guideRun) { t = t0 + v; if (v === 60 || performance.now() - painted > 95) { painted = performance.now(); paint(); } } });
+    if (my !== guideRun || !open) return;
+    const to = sky().asc;
+    setText(q(".s3-gfact"), `En esta hora pasó de ${posText(from)} a ${posText(to)}: ${Math.round(norm(to - from))}°. No todos los signos tardan lo mismo: depende del signo y de la latitud.`);
+    need();
+  }
+  const hours = (min) => { const v = Math.round(min); return `${Math.floor(v / 60)} h ${String(v % 60).padStart(2, "0")} min`; };
+  /** Casas, paso 2: sigue al grado que asoma hasta que llega al meridiano. */
+  async function oneDegree(my) {
+    const k = sky(), lon = k.asc, t0 = guideT, total = semiArc(decOf(lon, eps), lat) / SIDEREAL, el = q(".s3-gfact");
+    track = lon;
+    look = { az: lat < 0 ? 48 : 132, up: 0, zoom: 1 }; look.zoom = clamp(0.56, fieldOf(place()) / maxOf(place()), 1); lookTo = null; need();
+    const say = (v) => { const part = Math.min(2, Math.floor(v / total * 3 - 1e-9)); setText(el, `${hours(Math.max(0, v))} · ${posText(lon)} va por la casa ${12 - Math.max(0, part)}`); };
+    say(0);
+    await new Promise((ok) => setTimeout(ok, still() ? 0 : 1100));
+    await tween(0, total, 11000, (v) => { if (my !== guideRun) return; t = t0 + v; if (v === total || performance.now() - painted > 95) { painted = performance.now(); paint(); say(v); } });
+    if (my !== guideRun || !open) return;
+    setText(el, `${posText(lon)} tardó ${hours(total)} en llegar del horizonte al Medio Cielo: ${hours(total / 3)} en cada casa.` + (base.chart.houses.system !== "P" ? ` (Tu carta está en ${SYS_NAME[base.chart.houses.system]}; esta guía muestra Placidus.)` : ""));
+    need();
   }
   function fact() {
     const el = q(".s3-gfact"); if (guide < 0 || guide === 1) return;
     const k = sky();
+    if (guideId === "houses") {
+      if (guide === 0) setText(el, "Los límites son las líneas naranjas, más el horizonte y el meridiano. Quedan doce casas: de la 7 a la 12 arriba del horizonte, y de la 1 a la 6 abajo.");
+      else {
+        const w = [0, 1, 2, 3, 4, 5].map((i) => [i + 1, norm(k.cusps[(i + 1) % 12] - k.cusps[i])]).sort((a, b) => b[1] - a[1]), big = w[0], small = w[5];
+        setText(el, `En este cielo, las casas ${big[0]} y ${big[0] + 6} abarcan ${Math.round(big[1])}° de zodíaco, y las casas ${small[0]} y ${small[0] + 6}, ${Math.round(small[1])}°. Las opuestas siempre miden lo mismo.`);
+      }
+      return;
+    }
     if (guide === 0) { const v = toLocal(k.asc, 0, k.armc, lat, eps), off = azOf(v) - 90, a = Math.abs(off); setText(el, `En este cielo es ${posText(k.asc)}. ` + (a < 0.6 ? "Cae casi justo en el Este." : `No cae justo en el Este, sino ${a.toFixed(0)}° hacia el ${off > 0 ? "Sur" : "Norte"}: el lugar exacto cambia según el signo que asoma.`)); }
     else { const up = k.bodies.filter((b) => b.id !== "node" && norm(b.lon - k.asc) > 180).map((b) => BODY[b.id].name); setText(el, up.length ? `Ahora sobre el horizonte: ${up.join(", ")}. En la carta los vas a encontrar arriba, en las casas 7 a 12.` : "Ahora no hay planetas sobre el horizonte: en la carta van a quedar todos en la mitad de abajo."); }
   }
   /** Sale de la guía: si estaba mostrando cómo avanza la hora, la hora vuelve a donde estaba. */
-  function endGuide() { if (guide < 0) return; guideRun++; if (guide === 1) t = guideT; guide = -1; if (sel === "asc") sel = null; paintSel(); need(); }
+  function endGuide() { if (guide < 0) return; guideRun++; if (guide === 1) t = guideT; if (guideId === "houses") { on.houses = hadHouses; paintLayers(); }
+    guide = -1; track = null; if (sel === "asc" || sel === "houses") sel = null; paintSel(); need(); }
 
   // ---------- panel ----------
   function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
@@ -729,7 +858,8 @@ export function createSky3d(box, hooks) {
   function paintSel() {
     qa("[data-sel]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sel === sel)));
     const el = q(".s3-info");
-    if (sel && INFO[sel]) el.innerHTML = `<strong>${INFO[sel][0]}.</strong> ${INFO[sel][1]}`;
+    if (sel === "houses") { const k = sky(), own = base.chart.houses.system; el.innerHTML = `<strong>Casas (${SYS_NAME[k.sys]}).</strong> ${HOUSES_INFO[k.sys]}${k.sys !== own ? " A esta latitud " + SYS_NAME[own] + " no está definido: se usa Porfirio, como en la carta." : ""}`; }
+    else if (sel && INFO[sel]) el.innerHTML = `<strong>${INFO[sel][0]}.</strong> ${INFO[sel][1]}`;
     else if (sel && BODY[sel]) { const b = sky().bodies.find((x) => x.id === sel); el.innerHTML = b ? `<strong>${esc(BODY[sel].name)}</strong> en ${SIGNS[split(b.lon).sign]} ${fmtPos(b.lon)}.` : ""; }
     else el.textContent = "Tocá un nombre, o un punto de la esfera, para resaltarlo y ver qué es.";
   }
@@ -743,7 +873,7 @@ export function createSky3d(box, hooks) {
   function selectTab(b) {
     for (const x of qa("[role=tab]")) { const a = x === b; x.setAttribute("aria-selected", String(a)); x.tabIndex = a ? 0 : -1; q(`#${x.getAttribute("aria-controls")}`).hidden = !a; }
     const g2 = b.id === "s3tab-guia"; q(".s3-info").hidden = q(".s3-lat").hidden = q(".s3-asc").hidden = g2;
-    if (g2) { if (guide < 0) startGuide(0); } else endGuide();
+    if (g2) { if (guide < 0) startGuide("asc", 0); } else endGuide();
   }
 
   // ---------- el tiempo ----------
@@ -834,7 +964,7 @@ export function createSky3d(box, hooks) {
   }
   function hide() {
     if (!open) return;
-    open = false; play = 0; m = 0; dive = 0; view = "sphere"; lookTo = null; guideRun++; guide = -1; veil = 1; target = null; clearTimeout(settle); seq++;
+    open = false; play = 0; m = 0; dive = 0; view = "sphere"; lookTo = null; guideRun++; if (guide >= 0 && guideId === "houses") on.houses = hadHouses; guide = -1; track = null; veil = 1; target = null; clearTimeout(settle); seq++;
     cancelAnimationFrame(raf); raf = 0;
     box.hidden = true; box.classList.remove("s3-moving"); box.style.removeProperty("--s3-veil"); setText(q(".s3-step"), "");
     hooks.onToggle(false);
@@ -843,7 +973,7 @@ export function createSky3d(box, hooks) {
   // ---------- eventos ----------
   qa("[data-play]").forEach((b) => b.addEventListener("click", () => setPlay(+b.dataset.play)));
   timeIn.addEventListener("input", () => { const [h, i] = at().time.split(":").map(Number); play = 0; paintPlay(); t = Math.round(t) + (+timeIn.value - (h * 60 + i)); need(); settleSoon(); });
-  latIn.addEventListener("input", () => { latTo = null; lat = +latIn.value; need(); });
+  latIn.addEventListener("input", () => { latTo = null; lat = +latIn.value; if (sel === "houses") paintSel(); need(); });
   q(".s3-quick").addEventListener("click", (e) => { const b = e.target.closest("[data-lat]"); if (b) goLat(+b.dataset.lat); });
   q(".s3-reset").addEventListener("click", () => { play = 0; paintPlay(); t = minutesBetween(base.at, hooks.get().birth); need(); settleSoon(); q(".s3-chart").focus(); });
   q(".s3-chart").addEventListener("click", toChart);
@@ -899,9 +1029,10 @@ export function createSky3d(box, hooks) {
   }
   cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(Math.exp(-clamp(e.deltaY, -80, 80) * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
   qa("[data-zoom]").forEach((b) => b.addEventListener("click", () => zoomStep(b.dataset.zoom === "1" ? 1.4 : 1 / 1.4)));
-  qa("[data-view]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.view === "sphere" && guide >= 0) selectTab(q("#s3tab-capas")); setView(b.dataset.view); }));
+  qa("[data-view]").forEach((b) => b.addEventListener("click", () => { if (guide >= 0 && b.dataset.view !== view) selectTab(q("#s3tab-capas")); setView(b.dataset.view); }));
   qa("[data-az]").forEach((b) => b.addEventListener("click", () => lookAt(+b.dataset.az)));
-  qa("[data-g]").forEach((b) => b.addEventListener("click", () => { const n = guide + +b.dataset.g; if (n >= GUIDE.length) toChart(); else startGuide(Math.max(0, n)); }));
+  qa("[data-g]").forEach((b) => b.addEventListener("click", () => { const n = guide + +b.dataset.g; if (n >= GUIDES[guideId].length) toChart(); else startGuide(guideId, Math.max(0, n)); }));
+  qa("[data-guide]").forEach((b) => b.addEventListener("click", () => startGuide(b.dataset.guide, 0)));
   cv.addEventListener("dblclick", () => { if (view === "horizon") { look.zoom = 1; lookAt(90); return; } cam = { ...HOME_CAM }; zoom = 1; tilt = { x: 0, y: 0 }; need(); });
   new ResizeObserver(() => { spot = null; if (open && !busy) need(); }).observe(box);
   new MutationObserver(() => { if (open) requestAnimationFrame(() => { if (open) { colors(); spot = null; need(); } }); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look", "data-tint", "data-font", "style"] });
@@ -910,7 +1041,7 @@ export function createSky3d(box, hooks) {
   return {
     show, toChart, hide, isOpen: () => open,
     /** Se abrió otra carta (o cambió la configuración) con el cielo a la vista. */
-    refresh: () => { if (open && !busy) { sel = null; play = 0; guideRun++; guide = -1; selectTab(q("#s3tab-capas")); reload(); paintPlay(); paintSel(); need(); } },
+    refresh: () => { if (open && !busy) { sel = null; play = 0; if (guide >= 0) endGuide(); selectTab(q("#s3tab-capas")); reload(); paintPlay(); paintSel(); need(); } },
     debug: () => ({ ...sky(), lat, t, m, at: at(), target }),
   };
 }
