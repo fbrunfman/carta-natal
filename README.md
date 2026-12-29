@@ -556,6 +556,27 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   hora movida no se muestran las notas (son de la hora de nacimiento). En Tránsitos y Sinastría no se usa: la carta
   natal va con su hora; al volver a Natal sigue movida. En el celular, la hora va en una pastilla abajo con ‹ ›, como
   la fecha de los tránsitos, y tocarla abre los controles. Test: `nd_shift`.
+- **Cielo 3D** (`cielo3d.js`, `cielo3d.css`; al lado de Sinastría, en el celular en el botón flotante): la esfera del cielo de
+  la carta abierta vista desde afuera, con la Tierra en el centro y el lugar de nacimiento arriba. No es un modo: va **por
+  encima de la carta natal**, que sigue dibujada debajo. **«Ver carta natal →»** (o la ✕, Esc o la pestaña Natal) gira la
+  cámara hasta mirar la eclíptica de frente, desde su polo norte y con el Ascendente a la izquierda, y el anillo termina justo
+  sobre la rueda (`wheelAt` lee dónde está, con su zoom; los planetas van al lugar donde los dibuja, `data-disp`); al abrir,
+  el recorrido inverso. Los colores de los signos y los planetas se leen de la rueda y de la CSS.
+  - **Capas** (se recuerdan en `carta:sky3d`): eclíptica, horizonte, meridiano, planetas, ecuador celeste, eje de la Tierra y
+    camino del Sol de hoy. Tocar un nombre, un ángulo o un planeta lo resalta y lo explica.
+  - **Horizonte** (al lado de «Esfera»): el mismo cielo **desde adentro**, parado en el lugar. El horizonte queda recto y los signos
+    suben por el Este. El color del cielo sale de la altura real del Sol; las estrellas y el perfil del suelo son de adorno. N · E · S · O
+    giran la vista, arrastrar mira alrededor y hacia arriba, el zoom (rueda del mouse, + y −, o dos dedos; también en la esfera) llega a mostrar la bóveda entera, y tocar un ángulo o un planeta lleva la vista a él.
+    Siempre con cielo propio (no cambia con el tema). El pase entre las dos vistas es animado.
+  - **Guía** (pestaña): «¿Qué es el Ascendente?» en tres pasos, con los datos del cielo que se está viendo; el segundo corre una
+    hora y, al salir, la hora vuelve a donde estaba.
+  - **Cámara** (en la esfera): fija en el lugar (el aro se bambolea) o **«Seguir la eclíptica»**: la cámara acompaña al aro, que se ve siempre
+    abierto y con el Ascendente a la izquierda, y lo que se bambolea es el horizonte. Arrastrar gira; doble clic la vuelve a su lugar.
+  - **Hora**: es la misma de «Mover la hora». Si se mueve acá, la carta queda en esa hora al volver (la guardada no cambia).
+  - **Latitud**: de −90° a 90°, solo para explorar; al volver a la carta vuelve a la suya.
+  - **Cálculo**: el motor da la carta; entre un cálculo y otro la hora sidérea sale del MC y avanza con el reloj, y al soltar
+    la hora se piden las posiciones exactas. `/api/chart` trae además `blat`, la latitud eclíptica de cada cuerpo.
+  - Sin hora de nacimiento no aparece (sí al «Probar horas»).
 - **Mientras piensa**: si un pedido al servidor tarda más de un instante (200 ms), aparece una **barrita animada arriba de
   todo** (`#busyBar`; `api.js` cuenta los pedidos en curso y avisa con el evento `carta:net`). Al recalcular la carta
   (cambiar de carta, de modo, de fecha o de ajustes) la **rueda y las tablas se atenúan** con un circulito girando en el
@@ -856,6 +877,7 @@ static/           interfaz
   index.html, style.css, app.js     página y lógica
   wheel.js                          dibujo de la rueda
   zoom.js                           zoom y pantalla completa de la rueda
+  cielo3d.js, cielo3d.css           Cielo 3D: la esfera del cielo y su paso a la rueda (la geometría no usa DOM: se prueba con node)
   layout.js                         planetas dentro de su casa; separación del anillo exterior
   astro-data.js                     nombres, aspectos, formato de posiciones, círculos de color de cada cuerpo
   settings.js                       Configuración (el panel del engranaje): estilo, letras, tinte, letra, tamaños, tipos de aspecto, orbes, «Entre casas» y viajes (se guarda y se aplica)

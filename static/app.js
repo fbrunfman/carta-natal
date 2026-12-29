@@ -19,6 +19,7 @@ import { pickPoem, poemHTML } from "./poems.js";
 import { showCombine, refreshCombine } from "./combinar.js";
 import { keyPl, keyAsp, keyHouse, parseKey, snapOf, changeOf, aspectBetween, noteCount, cleanNotes, touches, refExists, detectRefs, newId, REF_MAX, toSymbols } from "./notes.js";
 import { drawGlobe } from "./globe.js";
+import { createSky3d } from "./cielo3d.js";
 import { computeTrips, groupTrips, groupWords, tripNotation, tripWords, tripPlain, TRIP_TYPES, TRIP_TITLES, TRIP_PLANETS, roman } from "./trips.js";
 
 const $ = (s) => document.querySelector(s);
@@ -1335,6 +1336,8 @@ function render() {
   paintShift();
   header(c);
   paintNoTimeBar(c);
+  $("#sky3dTab").hidden = $("#sky3dBtn").hidden = !!c.notime;      // sin hora no hay horizonte que mostrar
+  if (c.notime) sky3d.hide();
   paintBar();
   paintTitlePick();
   closeCinfo(false);
@@ -1375,6 +1378,7 @@ function render() {
   if ($("#notesDlg").open) $("#notesDlgTitle").textContent = c.input?.name || "Carta natal";
   applyTabs();
   paintNoteMarks();
+  sky3d.refresh();                       // con Cielo 3D abierto y otra carta elegida, el cielo pasa a ser el de esa
 }
 
 function renderPositions(c) {
@@ -3347,7 +3351,7 @@ tabs.forEach((t) => {
 
 function paintMode() {
   document.documentElement.dataset.mode = mode;       // la hoja de impresión lo usa: en natal salen todas las tablas
-  document.querySelectorAll("#modes button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+  document.querySelectorAll("#modes button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === (sky3d.isOpen() ? "sky" : mode)));
   $("#toolsTransit").hidden = mode !== "transit";
   $("#toolsSyn").hidden = mode !== "syn";
   if (!$("#stage").hidden) { for (const id of ["#spillBtn", "#tripBtn", "#notesBtn", "#shiftBtn"]) $(id).hidden = mode !== "natal"; }
@@ -3356,7 +3360,39 @@ function paintMode() {
   paintBar();
 }
 
+// Cielo 3D (cielo3d.js): no es un modo más, va por encima de la carta natal, que sigue dibujada debajo. La hora es la misma de
+// «Mover la hora»: si se mueve allá, al volver la carta queda en esa hora (y la guardada no cambia).
+const sky3d = createSky3d($("#sky3d"), {
+  get: () => ({ chart: { ...chart, bodies: chart.bodies }, at: shiftAt || birthAt(), birth: birthAt(), place: birth?.place || "", wheel: $("#wheel") }),
+  fetchAt: (at) => fetchNatal({ ...birth, ...at }),
+  commit: async (at) => {
+    const b = birthAt();
+    shiftAt = at.date === b.date && at.time === b.time ? null : at;
+    if (shiftAt) shiftOn = true;
+    paintShift();
+    await run(load);
+  },
+  onToggle: (open) => {
+    root.toggleAttribute("data-s3d", open);
+    $("#stage").inert = open;
+    if (open) { setFab(false); setTripPop(false); hideFicha(); wheel?.clear(); highlightRows(null); if ($("#notesDlg").open) closeNotes(true); }
+    else if (page === "chart") ($("#sky3dTab").offsetParent ? $("#sky3dTab") : $("#fab")).focus({ preventScroll: true });
+    paintMode();
+  },
+});
+async function openSky3d() {
+  if (!chart || !birth || sky3d.isOpen()) return;
+  if (mode !== "natal") await setMode("natal");
+  if (mview !== "carta") { mview = "carta"; paintBar(); }
+  if (chart.notime || $("#stage").hidden) return;
+  scrollTo(0, 0);
+  sky3d.show();
+}
+$("#sky3dBtn").addEventListener("click", openSky3d);
+
 async function setMode(next) {
+  if (next === "sky") { await openSky3d(); return; }
+  if (sky3d.isOpen()) { if (next === "natal") { await sky3d.toChart(); return; } sky3d.hide(); }
   if (next === mode) return;
   if (document.documentElement.hasAttribute("data-tsheet")) setTsheet(false);
   mode = next;
@@ -3930,7 +3966,7 @@ function setPage(r) {
   $("#gallery").hidden = page !== "gallery";
   $("#chartPage").hidden = page !== "chart";
   paintBar();
-  if (page !== "chart") { hideFicha(); if ($("#notesDlg").open) closeNotes(true); }
+  if (page !== "chart") { sky3d.hide(); hideFicha(); if ($("#notesDlg").open) closeNotes(true); }
   for (const [id, p] of [["navHome", "home"], ["navMoon", "lunar"], ["navChart", "chart"], ["navCharts", "charts"], ["navGallery", "gallery"], ["navCombine", "combine"]]) {
     if (page === p) $("#" + id).setAttribute("aria-current", "page"); else $("#" + id).removeAttribute("aria-current");
   }

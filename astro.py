@@ -311,7 +311,7 @@ def _calc_bodies(jd: float, node_kind: str, cusps: list[float] | None = None) ->
             code = swe.MEAN_NODE
         xx, _ = swe.calc_ut(jd, code, FLAGS)
         blon, speed = float(xx[0]), float(xx[3])
-        b = {"id": bid, "lon": round(blon, 6), "speed": round(speed, 5), "retro": speed < 0 and bid != "node"}
+        b = {"id": bid, "lon": round(blon, 6), "blat": round(float(xx[1]), 5), "speed": round(speed, 5), "retro": speed < 0 and bid != "node"}
         if cusps is not None:
             b["house"] = _house_of(blon, cusps)
         bodies.append(b)

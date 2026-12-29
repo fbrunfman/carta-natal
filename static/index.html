@@ -12,6 +12,7 @@
   <meta name="robots" content="noindex, nofollow">
   <link rel="preload" href="fonts/pluto.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="cielo3d.css">
   <script>
     try { var t = localStorage.getItem("carta:theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
     // colores propios (Configuración → Apariencia → Colores): settings.js deja la hoja armada en carta:colorcss
@@ -274,8 +275,10 @@
         <button type="button" data-mode="natal" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg>Natal</button>
         <button type="button" data-mode="transit" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>Tránsitos</button>
         <button type="button" data-mode="syn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>Sinastría</button>
+        <button type="button" id="sky3dTab" data-mode="sky" aria-pressed="false" title="La esfera del cielo de esta carta, y cómo se convierte en la rueda"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.2"/><ellipse cx="12" cy="12" rx="3.4" ry="8.5" transform="rotate(24 12 12)"/></svg>Cielo 3D</button>
       </div>
       <div class="modeacts">
+        <button type="button" id="sky3dBtn" class="secondary compact with-ic" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.2"/><ellipse cx="12" cy="12" rx="3.4" ry="8.5" transform="rotate(24 12 12)"/></svg>Cielo 3D</button>
         <button type="button" id="spillBtn" class="secondary compact with-ic" aria-pressed="false" hidden title="Marcar los planetas que pasan a la casa que sigue o que están en las dos (los orbes se cambian en Configuración)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2.6 2.6"/><circle cx="7" cy="12" r="3.2"/><circle cx="17" cy="12" r="3.2" stroke-dasharray="2 2"/></svg>Entre casas
         </button>
@@ -563,6 +566,8 @@
       <button type="button" class="tp-open" id="tpOpen" aria-expanded="false" aria-controls="toolsTransit"><span class="tp-when" id="tpWhen"></span><span class="tp-by" id="tpBy"></span></button>
       <button type="button" class="tp-step" id="tpNext" aria-label="Avanzar">›</button>
     </div>
+    <!-- Cielo 3D (cielo3d.js): va por encima de la carta, que sigue dibujada debajo para que la esfera termine justo sobre la rueda -->
+    <section class="sky3d" id="sky3d" aria-label="Cielo 3D" hidden></section>
     <nav class="mbar" id="mbar" aria-label="Vistas de la carta">
       <button type="button" data-v="inicio" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1Z"/></svg><span>Inicio</span>

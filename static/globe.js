@@ -6,6 +6,7 @@ const D2R = Math.PI / 180;
 let mask = null;            // { w, h, a: Uint8Array } (0 = agua … 255 = tierra)
 let loading = null;
 
+export { loadMask as loadLand };
 function loadMask() {
   if (mask) return Promise.resolve(mask);
   if (!loading) {
@@ -57,7 +58,7 @@ function palette(el) {
 }
 
 // tierra en (lon, lat), con interpolación bilineal: 0…1
-function landAt(lon, lat) {
+export function landAt(lon, lat) {
   const { w, h, a } = mask;
   let x = ((lon + 180) / 360) * w - 0.5, y = ((90 - lat) / 180) * h - 0.5;
   x = ((x % w) + w) % w;
