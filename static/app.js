@@ -12,7 +12,7 @@ import { fontPicker } from "./fontpick.js";
 import { initPlanetDialog } from "./planet-dialog.js";
 import { initZoom } from "./zoom.js";
 import { initAspectDialog } from "./aspect-dialog.js";
-import { profection, profectionHTML, featuredHTML, upcomingHTML, SOON_PERIODS } from "./summary.js";
+import { featuredHTML, upcomingHTML, SOON_PERIODS } from "./summary.js";
 import { moonLinesHTML, moonIcon, moonShade, setMoonArt, phasesHTML, calendarHTML, monthTitle, todayIn } from "./moon.js";
 import { layoutSky, planetHTML, skyInfoHTML, skyShellHTML, natalRingHTML, natalInfoHTML } from "./sky.js";
 import { eventsOf } from "./hoy.js";
@@ -1691,16 +1691,10 @@ for (const [sel, key, attr] of [["#calMonths", "months", "m"], ["#calScope", "sc
   }));
 }
 
-// ---------- resumen: profecciones, destacados y próximamente ---------------------
-// Las profecciones salen de la carta y la fecha; los destacados y los próximos eventos los calcula el servidor
+// ---------- resumen: destacados y próximamente ---------------------
+// Los destacados y los próximos eventos los calcula el servidor
 // para el momento elegido en la barra de tránsitos y se piden recién al abrir cada vista.
 const sum = { view: "feat", days: 30, feat: null, featKey: "", featSeq: 0, soon: null, soonKey: "", soonSeq: 0, err: null };
-
-function sumProfection() {
-  if (!chart || !transit || chart.notime) return "";
-  const p = profection(chart.input.date, transit.at.date, Math.floor(chart.angles.asc / 30) % 12);
-  return profectionHTML(p, transit.bodies, interpOn);
-}
 
 function sumError(err) {
   // un servidor local de antes de esta versión no conoce los pedidos nuevos
@@ -1719,7 +1713,7 @@ function renderSummary() {
     const list = sum.err ? `<p class="muted pad">${esc(sumError(sum.err))}</p>`
       : sum.feat ? featuredHTML(sum.feat, interpOn)
       : `<p class="muted pad">Calculando…</p>`;
-    html = sumProfection() + `<h3 class="sum-h sum-h2">Tránsitos destacados</h3>` + list;
+    html = `<h3 class="sum-h sum-h2">Tránsitos destacados</h3>` + list;
   } else {
     html = sum.err ? `<p class="muted pad">${esc(sumError(sum.err))}</p>`
       : sum.soon ? upcomingHTML(chart?.notime ? { ...sum.soon, events: sum.soon.events.filter((e) => e.kind !== "house").map((e) => ({ ...e, house: null })) } : sum.soon, sum.days, interpOn)

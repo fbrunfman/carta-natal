@@ -490,7 +490,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   Urano, Neptuno ni Plutón) y el Ascendente según el elemento de su signo, sin porcentajes. El regente del
   Ascendente queda marcado en su cuadrante si es un planeta personal; con la regencia moderna, Escorpio,
   Acuario y Piscis tienen regentes transpersonales (Plutón, Urano, Neptuno) y no se marca ninguno. Debajo no va ningún texto. Ya no hay
-  opción de «regente tradicional» en esta pestaña (las profecciones siguen usando los regentes tradicionales).
+  opción de «regente tradicional» en esta pestaña.
 - **De fábrica** (desde fines de diciembre 2026): estilo **Moderno**, cielo de hoy Simple y **Avenir Next** en la app y en las notas. Lo guardado con los
   valores de antes (Pergamino, Redondeada, «Pluma») pasa solo a los de ahora, una vez (`v: 4` en `carta:cfg`); lo elegido después se respeta.
 - **Estilo «Pergamino»** (Configuración → Apariencia → «Estilo de la app: Pergamino / Moderno»; viaja con la sincronización): papel con textura, títulos y nombres en EB Garamond, botones en azul tinta con filete dorado. **No tiene
@@ -512,7 +512,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   calcula a las **12:00** (el medio del día: el menor error posible), y se guarda así (`notime: true`; viaja en las copias y
   con la sincronización). La carta se ve **sin Ascendente, Medio Cielo ni casas**: la rueda va con 0° de Aries a la
   izquierda y sin cúspides ni ejes, Posiciones sin Asc/MC ni columna Casa, sin las pestañas Casas, Viajes y Superposición,
-  sin «Entre casas» ni los viajes, Elementos sin el Ascendente, el Resumen sin la profección ni las entradas a casas. Un
+  sin «Entre casas» ni los viajes, Elementos sin el Ascendente, el Resumen sin las entradas a casas. Un
   aviso arriba de la carta dice **«Hora desconocida: sin Ascendente ni casas»** y dónde está la Luna ese día (todo el día en
   un signo, o «cambia de signo ese día: puede estar en Aries o en Tauro»). **«Probar horas»** (o «Mover la hora») muestra
   la carta entera con una hora de prueba que se mueve de a 1 hora (o el paso que se elija): el Ascendente y las casas cambian;
@@ -658,7 +658,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     **Exportar / Importar cartas**.
   - *Interpretación*: **ya no está** (ver «Cosas apagadas a pedido»). La app queda siempre en «solo datos»: sin la
     ventana de lectura al tocar un planeta (rueda, tablas y Elementos) ni la de los aspectos (lista, Matriz y cuadrícula;
-    ahí los aspectos dejan de ser tocables), sin los temas de las casas (profecciones y «Próximamente»), sin los textos de
+    ahí los aspectos dejan de ser tocables), sin los temas de las casas («Próximamente»), sin los textos de
     los tránsitos destacados, sin las pistas de «tocá un planeta…» y sin el poema de la Luna. Quedan las posiciones, casas,
     aspectos, orbes, fechas y horas.
   - Todo se recuerda en el navegador (clave `carta:cfg`; el tema en `carta:theme`) y se aplica antes de dibujar la
@@ -694,11 +694,6 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   tendencias y no causas ni predicciones. Los textos están en `static/interp-signs.js`, `interp-houses.js` e
   `interp-aspects.js`, uno por línea, para editarlos a gusto.
 - **Resumen de tránsitos**: la primera pestaña de la vista Tránsitos, para la fecha y la hora elegidas (arranca en «ahora»).
-  - *Profecciones*: el año de la casa en que estás (por edad, con signos enteros desde el Ascendente), su **señor
-    del año** (regente tradicional del signo: Acuario es de Saturno, Piscis de Júpiter…) con dónde está ese planeta
-    ahora, y los señores del **mes** y del **día**. Los tres son botones que abren la lectura del planeta. El año
-    cambia en el cumpleaños; el mes, un signo por mes calendario desde el cumpleaños; el día, un signo por día
-    desde el aniversario del mes. Se calcula en el navegador, no hace falta pedir nada.
   - *Destacados*: los **tránsitos lentos (Júpiter a Plutón)** que están en aspecto cerrado con tu Sol, Luna,
     o planetas hasta Saturno. Orbe de hasta 3° (2° en trígonos y sextiles); «punto máximo»
     es a menos de 1° del exacto. Cada tarjeta dice de qué se trata (título y texto del par de planetas), hasta cuándo
@@ -924,7 +919,7 @@ static/           interfaz
   settings.js                       Configuración (el panel del engranaje): estilo, letras, tinte, letra, tamaños, tipos de aspecto, orbes, «Entre casas» y viajes (se guarda y se aplica)
   trips.js                          viajes de los planetas por las casas (por aspecto, por eje, por implicancia): cálculo, notación y explicaciones
   print.js                          la vista previa de impresión: arma y reparte las hojas A4 (sus estilos, en el @media print de style.css)
-  summary.js                        pestaña Resumen: profecciones, tránsitos destacados y próximamente
+  summary.js                        pestaña Resumen: tránsitos destacados y próximamente
   planet-dialog.js                  ventana de lectura que se abre al tocar un planeta
   aspect-dialog.js                  ventana que explica un aspecto (se abre al tocarlo en la lista, la Matriz o la cuadrícula)
   reading.js                        qué muestran esas ventanas según la vista (natal, tránsitos, sinastría): subjectFor (planeta) y aspectFor (aspecto)
@@ -981,6 +976,6 @@ y en `sync-db.txt` de la compu (fuera del repositorio).
 - Luna: de 1800 a 2400, con las efemérides Moshier (la hora del cambio de signo y de las fases es al minuto; otro
   sitio puede diferir en un minuto según cómo redondee). Signos tropicales. La fase de cada día es la del mediodía
   y el signo mostrado es el del final del día; la hora indica cuándo entra en él.
-- Profecciones: signos enteros y regentes tradicionales; el nacido un 29/2 cumple el 28/2 en años comunes. No hay progresiones, retornos ni revoluciones solares todavía.
+- No hay profecciones (se sacaron a pedido, dic. 2026), progresiones, retornos ni revoluciones solares todavía.
 - Sinastría: aspectos y casas cruzadas; falta la carta compuesta.
 - El calendario muestra como máximo 800 aspectos; con «Todos» y 24 meses se llega a ese tope (con las semicuadraturas y sesquicuadraturas se llega antes que antes).
