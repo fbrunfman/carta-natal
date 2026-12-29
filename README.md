@@ -145,22 +145,18 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     toques); en la lista, además, el lápiz al pasar el mouse. Lo que filtra queda a la vista en **chips con ×**, con «7 de 44» y «Limpiar filtros». Se buscan:
     - **por nombre** (sin importar mayúsculas ni tildes: «agata» encuentra «Ágata»), también con **⌘K** (Ctrl K); en las otras páginas, ⌘K abre la lista para cambiar de carta;
     - **favoritas** y **por grupo** (un desplegable con cuántas tiene cada uno, «Sin grupo» y **«Editar grupos»** para quitarlos; ver «Grupos», abajo);
-    - **por posición**, con **filas de botones con símbolos** (planetas, Asc y MC; los 12 signos; las casas I–XII;
-      Cuadratura / Oposición / Conjunción; tocar uno lo elige y tocar el elegido lo suelta) y arriba de la lista, un chip por búsqueda (la × lo saca). Sin planeta elegido, el signo o la casa valen para
-      cualquier planeta; **sin planeta pero con signo y casa, se busca la cúspide**: «Casa II en Piscis» son las cartas cuya
-      casa II empieza en Piscis (el resultado dice «Cúspide de la casa II · Piscis 21°41′»; ahí «Entre casas» no corre).
-      Sin aspecto elegido, valen los aspectos duros de los viajes. *Planeta en signo / casa* (un planeta —o cualquiera, el Ascendente o el Medio Cielo— en un
-      signo, en una casa o en los dos; el Ascendente y el Medio Cielo solo con signo; con **«con Entre casas»** la casa se
-      cuenta con la lógica del botón «Entre casas»: un planeta cerca de la cúspide de la casa que sigue cuenta también en
-      ella, o solo en ella si está en cúspide, con los orbes de *Reglas avanzadas*, y la tarjeta lo dice: «casas X y XI» o
-      «casa XI (en cúspide, desde la X)») y *planeta en aspecto duro* con otro
-      (o con cualquiera): «cualquier aspecto duro» son los de los viajes de planetas (Configuración → *Reglas avanzadas*;
-      de fábrica los cinco: conjunción, oposición, cuadratura, semicuadratura y sesquicuadratura), o uno en particular. Los
-      aspectos usan los orbes de Configuración y las casas, el sistema de casas elegido. Todo se combina (nombre, favoritas, grupo y
-      las dos búsquedas por posición), y cada tarjeta dice lo que encontró (por ejemplo «☉ □ ♂ cuadratura con Marte 7°46′»).
+    - **por posición y por aspecto**, en **«Filtros»** (con cuántas condiciones hay puestas), que abre un panel con dos solapas:
+      *Posiciones* (un planeta, el Ascendente o el Medio Cielo en un signo, en una casa o en los dos; sin planeta, el signo o la casa valen para
+      cualquiera, y **signo y casa juntos buscan la cúspide**: «Casa II en Piscis»; con **«Entre casas»**, un planeta cerca de la cúspide de la casa que
+      sigue cuenta también en ella, o solo en ella si está en cúspide, con los orbes de *Reglas avanzadas*) y *Aspectos* (conjunción,
+      cuadratura, oposición, trígono, sextil o quincuncio, de un planeta con otro o con cualquiera; sin elegir cuál, los duros de los viajes de
+      planetas). Los aspectos usan los orbes de Configuración y ahí se pueden **achicar** (5°, 3°, 2° o 1°), no agrandar.
+      Tocar un botón lo elige y volver a tocarlo lo suelta; lo elegido se lee en palabras y la lista se filtra sola. **«+ Condición»** lo deja puesto y
+      libera los botones para la que sigue; con dos o más, **Y** (se cumplen todas) u **O** (alguna). «Ver N cartas» cierra el panel. Las cartas sin hora no
+      entran por casas, Ascendente ni cúspides. Todo se combina con el nombre, las favoritas y el grupo, y cada carta dice lo que encontró («☉ □ ♂ cuadratura con Marte 7°46′»).
     Para buscar por posición hace falta calcular cada carta una vez (`/api/chart`, de a dos a la vez; en la versión pública,
     esperando si el servidor lo pide). Queda en este navegador (`carta:pos`, sin el nombre): las longitudes, la casa de cada
-    planeta y sus aspectos duros, con la firma de los datos de nacimiento (si se edita la carta, se recalcula) y del sistema
+    planeta y sus aspectos, con la firma de los datos de nacimiento (si se edita la carta, se recalcula) y del sistema
     de casas y los orbes (si cambian, se recalculan las casas y aspectos). **Servidor propio:** se calcula solo. **Versión
     pública:** los datos de nacimiento viajan al servidor, así que no se manda nada hasta apretar «Calcular posiciones»;
     después solo las cartas nuevas, editadas o con otra configuración. Abrir o crear una carta guardada (con la hora de

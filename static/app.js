@@ -3306,7 +3306,7 @@ document.addEventListener("pointerdown", (e) => { for (const b of orbBtns) if (!
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; for (const b of orbBtns) if (b.getAttribute("aria-expanded") === "true") { e.preventDefault(); orbTip(b, false); b.focus(); } });
 
 // ---------- pestañas, modos y filtro -------------------------------------
-const tabs = [...document.querySelectorAll("[role=tab]")];
+const tabs = [...document.querySelectorAll("[role=tab][data-modes]")];
 const lastTab = { natal: "tab-stair", transit: "tab-sum", syn: "tab-asp" };    // en la carta natal se abre en la Matriz
 // (la de Notas no va en la fila: se abre con el botón «Notas» de arriba, o desde el botón flotante en el celular)
 const NOTIME_TABS = new Set(["tab-casas", "tab-viajes", "tab-over"]);
@@ -4643,6 +4643,7 @@ try {
         e.house = Object.fromEntries(TRIP_PLANETS.map((b) => [b, r.house[b]]));
         e.asp = r.asp.filter((x) => Array.isArray(x) && TRIP_PLANETS.includes(x[0]) && TRIP_PLANETS.includes(x[1]) && HARD.includes(x[2]));
         if (Array.isArray(r.all)) e.all = r.all.filter((x) => Array.isArray(x) && TRIP_PLANETS.includes(x[0]) && TRIP_PLANETS.includes(x[1]) && ASPECT[x[2]]);
+        if (r.av === 2 && e.all) e.av = 2;                    // (antes, `all` venía con el orbe redondeado)
         if (Array.isArray(r.cusps) && r.cusps.length === 12 && r.cusps.every(Number.isFinite)) e.cusps = r.cusps;   // (para buscar la cúspide)
         if (r.reach && typeof r.reach === "object") {         // «Entre casas»: [la casa que sigue, "pass" | "both"]
           e.reach = Object.fromEntries(Object.entries(r.reach).filter(([id, x]) => TRIP_PLANETS.includes(id) && Array.isArray(x) && x[0] >= 1 && x[0] <= 12 && (x[1] === "pass" || x[1] === "both")));
@@ -4662,6 +4663,7 @@ function findSave() {
 const posReady = (it) => find.pos.get(it.id)?.sig === trSig(it);                       // los signos
 const fullReady = (it) => posReady(it) && find.pos.get(it.id).csig === cfgSig() && !!find.pos.get(it.id).reach   // también las casas, los aspectos y «Entre casas»
   && (!!find.pos.get(it.id).cusps || !!it.notime);                                                                // y las cúspides (las sin hora no tienen)
+const aspReady = (it) => fullReady(it) && find.pos.get(it.id).av === 2;                                             // y todos los aspectos, no solo los duros
 
 async function retryBusy(call, alive) {
   for (let i = 0; ; i++) {
@@ -4685,8 +4687,8 @@ function posEntry(c) {
   const reach = Object.fromEntries((c.orbs_v === ORBS_VERSION ? c.house_reach || [] : [])
     .filter((r) => TRIP_PLANETS.includes(r.id)).map((r) => [r.id, [r.also, r.kind]]));
   const cusps = Array.isArray(c.houses?.cusps) && c.houses.cusps.length === 12 ? c.houses.cusps.map((x) => Math.round(x * 1e4) / 1e4) : null;
-  const all = (c.aspects || []).filter((x) => TRIP_PLANETS.includes(x.a) && TRIP_PLANETS.includes(x.b)).map((x) => [x.a, x.b, x.type, Math.round(x.orb * 10) / 10]);   // (para la rueda chica del inicio)
-  return { lon, house, asp, all, reach, ...(cusps ? { cusps } : {}) };
+  const all = (c.aspects || []).filter((x) => TRIP_PLANETS.includes(x.a) && TRIP_PLANETS.includes(x.b)).map((x) => [x.a, x.b, x.type, Math.round(x.orb * 100) / 100]);   // todos: para la rueda chica del inicio y para buscar por aspecto
+  return { lon, house, asp, all, av: 2, reach, ...(cusps ? { cusps } : {}) };
 }
 /** Al abrir (o crear) una carta guardada ya está calculada: sus posiciones quedan para la tarjeta y para buscar, sin
  *  otro pedido al servidor. (En la versión pública, antes solo se calculaban con el botón de Mis cartas.) */
@@ -4700,10 +4702,10 @@ function rememberPos(c) {
     findSave();
   } catch {}
 }
-/** Calcula las posiciones que faltan (full: también las de las cartas a las que solo les faltan las casas y aspectos). */
+/** Calcula las posiciones que faltan (full: "asp", con todos los aspectos; true: también las de las cartas a las que solo les faltan las casas y aspectos). */
 async function runFind(full = true) {
   if (find.running) return;
-  const todo = saved.items.filter((it) => !(full ? fullReady(it) : posReady(it)));
+  const todo = saved.items.filter((it) => !(full === "asp" ? aspReady(it) : full ? fullReady(it) : posReady(it)));
   if (!todo.length) return;
   const view = readForm(), csig = cfgSig(), queue = todo.slice(), my = ++find.seq;
   Object.assign(find, { running: true, done: 0, total: todo.length, errs: new Map() });
@@ -4739,7 +4741,19 @@ function paintFindState() {
 // grupo, por favoritas y por posición: un planeta en un signo, en una casa o en los dos, y un planeta en aspecto duro con otro
 // (con los orbes de Configuración).
 const MC_PAGE = 100;
-const mc = { gEdit: false, posOpen: false, q: "", fav: false, group: "", pl: "", sign: "all", house: "all", spill: false, a: "", asp: "hard", b: "any", page: 1, order: "az", dir: 1, view: "list" };
+const mc = { gEdit: false, posOpen: false, q: "", fav: false, group: "", spill: false, page: 1, order: "az", dir: 1, view: "list",
+  // los filtros por posición y por aspecto: `conds`, las condiciones ya puestas; `pos` y `asp`, lo que se está eligiendo en cada
+  // solapa (también filtra); `any`: que se cumpla alguna (O) en vez de todas (Y)
+  tab: "pos", conds: [], pos: { k: "pos", pl: "", sign: "", house: "" }, asp: { k: "asp", a: "", asp: "", b: "", orb: "" }, any: false };
+const newPos = () => ({ k: "pos", pl: "", sign: "", house: "" }), newAsp = () => ({ k: "asp", a: "", asp: "", b: "", orb: "" });
+const condOk = (c) => (c.k === "pos" ? c.sign !== "" || c.house !== "" : !!(c.a || c.b || c.asp));
+const condKey = (c) => (c.k === "pos" ? [c.pl, c.sign, c.house] : [...(c.a && c.b ? [c.a, c.b].sort() : [c.a || c.b, ""]), c.asp, c.orb]).join("|") + c.k;
+/** Las condiciones que valen ahora, sin repetir, con lo que hay que tocar para sacar cada una. */
+function mcConds() {
+  const seen = new Set();
+  return [...mc.conds.map((c, i) => [c, "c" + i]), [mc.pos, "pos"], [mc.asp, "asp"]].filter(([c]) => condOk(c) && !seen.has(condKey(c)) && seen.add(condKey(c)));
+}
+const clearConds = () => { Object.assign(mc, { conds: [], pos: newPos(), asp: newAsp(), any: false, spill: false, page: 1 }); $("#mcSpill").checked = false; };
 // el orden (y para qué lado) y la vista se recuerdan en este navegador. Por signo, van de Aries a Piscis y por grado.
 const MC_ORDER_KEY = "carta:mcorder", MC_VIEW_KEY = "carta:mcview";
 const MC_ORDERS = ["az", "birth", "recent", "sun", "moon", "asc", "group", "place"];
@@ -4776,44 +4790,68 @@ const fold = (t) => t.toLocaleLowerCase("es").normalize("NFD").replace(/[̀-ͯ]/
   $("#mcGBtn").addEventListener("click", () => setGPop($("#mcGPop").hidden));
   $("#mcGPop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); setGPop(false, true); } });
   document.addEventListener("pointerdown", (e) => { if (!$("#mcGPop").hidden && !$("#mcGBox").contains(e.target)) setGPop(false); }, true);
-  $("#mcPosBtn").addEventListener("click", () => { mc.posOpen = !mc.posOpen; renderMyCharts(); if (mc.posOpen) $("#mcPl button")?.focus({ preventScroll: true }); });
-  $("#mcActiveChips").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-clear]");
-    if (!b) return;
-    if (b.dataset.clear === "fav") mc.fav = false;
-    else if (b.dataset.clear === "group") mc.group = "";
-    else if (b.dataset.clear === "q") { mc.q = ""; $("#mcQ").value = ""; }
-    else if (b.dataset.clear === "pos") Object.assign(mc, { pl: "", sign: "all", house: "all" });
-    else Object.assign(mc, { a: "", asp: "hard", b: "any" });
+  $("#mcPosBtn").addEventListener("click", () => { mc.posOpen = !mc.posOpen; renderMyCharts(); if (mc.posOpen) $(`#mcFilters [data-tab=${mc.tab}]`).focus({ preventScroll: true }); });
+  for (const id of ["#mcActiveChips", "#mfChips"]) $(id).addEventListener("click", (e) => {
+    const k = e.target.closest("[data-clear]")?.dataset.clear;
+    if (!k) return;
+    if (k === "fav") mc.fav = false;
+    else if (k === "group") mc.group = "";
+    else if (k === "q") { mc.q = ""; $("#mcQ").value = ""; }
+    else if (k === "pos") mc.pos = newPos();
+    else if (k === "asp") mc.asp = newAsp();
+    else mc.conds.splice(+k.slice(1), 1);
     mc.page = 1; renderMyCharts();
   });
+  const setTab = (t) => { mc.tab = t; renderMyCharts(); $(`#mcFilters [data-tab=${t}]`).focus({ preventScroll: true }); };
+  $("#mcFilters .mf-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); });
+  $("#mcFilters .mf-tabs").addEventListener("keydown", (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setTab(mc.tab === "pos" ? "asp" : "pos"); } });
+  $("#mfYO").addEventListener("click", (e) => { const b = e.target.closest("[data-any]"); if (b) { mc.any = b.dataset.any === "1"; mc.page = 1; renderMyCharts(); } });
+  $("#mfHelp").addEventListener("click", () => { const n = $("#mcNote"); n.hidden = !n.hidden; $("#mfHelp").setAttribute("aria-expanded", String(!n.hidden)); });
+  $("#mfOrb").addEventListener("change", (e) => { mc.asp.orb = e.target.value; mc.page = 1; renderMyCharts(); });
+  $("#mfNowX").addEventListener("click", () => { if (mc.tab === "pos") mc.pos = newPos(); else mc.asp = newAsp(); mc.page = 1; renderMyCharts(); });
+  $("#mfClear").addEventListener("click", () => { clearConds(); renderMyCharts(); });
+  // «+ Condición»: lo elegido queda puesto y los botones, libres para la que sigue
+  $("#mfAdd").addEventListener("click", () => {
+    const c = mc[mc.tab];
+    if (!condOk(c)) return;
+    if (!mc.conds.some((x) => condKey(x) === condKey(c))) mc.conds.push(c);
+    if (mc.tab === "pos") mc.pos = newPos(); else mc.asp = newAsp();
+    renderMyCharts();
+    $(`#mcFilters [data-tab=${mc.tab}]`).focus({ preventScroll: true });
+  });
+  $("#mfSee").addEventListener("click", () => { mc.posOpen = false; renderMyCharts(); $("#mcPosBtn").focus({ preventScroll: true }); $("#mcPanel").scrollIntoView({ block: "start", behavior: "smooth" }); });
   $("#mcFClose").addEventListener("click", () => { mc.posOpen = false; renderMyCharts(); $("#mcPosBtn").focus({ preventScroll: true }); });
   $("#mcGEdit").addEventListener("click", () => { mc.gEdit = !mc.gEdit; gArm = null; renderMyCharts(); });
-  $("#mcCalc").addEventListener("click", () => runFind(mc.needFull !== false));
+  $("#mcCalc").addEventListener("click", () => runFind(mc.needFull ?? true));
   $("#mcClear").addEventListener("click", () => {
-    Object.assign(mc, { q: "", fav: false, group: "", pl: "", sign: "all", house: "all", spill: false, a: "", asp: "hard", b: "any", page: 1 });
+    Object.assign(mc, { q: "", fav: false, group: "" });
+    clearConds();
     $("#mcQ").value = "";
-    $("#mcSpill").checked = false;
     renderMyCharts();
   });
 })();
 const plTxt = (id) => `${mark(id)} ${esc(BODY[id].name)}`;
 const signTxt = (lon) => { const s = split(lon); return `<span class="g" aria-hidden="true">${signHTML(s.sign)}</span>${SIGNS[s.sign]} ${s.deg}°${String(s.min).padStart(2, "0")}′`; };
-/** ¿La carta cumple la búsqueda por posición? Devuelve lo encontrado (para mostrarlo en la tarjeta) o null. */
-function posHits(it) {
-  // sin planeta elegido, con signo o casa: cualquier planeta. En aspectos, si solo se eligió «con planeta», es ese.
+/** ¿La carta cumple las condiciones? Devuelve lo encontrado (para mostrarlo en la tarjeta) o null. */
+function posHits(it, conds) {
+  const all = conds.map(([c]) => (c.k === "pos" ? placeHits(it, c) : aspHits(it, c)));
+  if (mc.any ? !all.some(Boolean) : !all.every(Boolean)) return null;
+  return [...new Set(all.filter(Boolean).flat())];
+}
+/** Un planeta en un signo, en una casa o en los dos. */
+function placeHits(it, c) {
+  // sin planeta elegido, con signo o casa: cualquier planeta
   // sin planeta, con signo y casa: la cúspide de esa casa en ese signo («Casa II en Piscis»)
-  const cusp = !mc.pl && mc.sign !== "all" && mc.house !== "all";
-  const PL = mc.pl || (!cusp && (mc.sign !== "all" || mc.house !== "all") ? "any" : "");
-  const A = mc.a || (mc.b !== "any" ? mc.b : ""), B = mc.a ? mc.b : "any";
+  const cusp = !c.pl && c.sign !== "" && c.house !== "";
+  const PL = c.pl || (!cusp && (c.sign !== "" || c.house !== "") ? "any" : "");
   // sin hora: no hay Ascendente, Medio Cielo ni casas (sí signos y aspectos entre planetas)
-  if (it.notime && (cusp || PL && (PL === "asc" || PL === "mc" || mc.house !== "all"))) return null;
+  if (it.notime && (cusp || PL && (PL === "asc" || PL === "mc" || c.house !== ""))) return null;
   const hits = [];
   const P = find.pos.get(it.id);
   if (cusp) {
-    const lon = P.cusps?.[+mc.house - 1];
-    if (!Number.isFinite(lon) || split(lon).sign !== +mc.sign) return null;
-    hits.push(`Cúspide de la casa ${roman(+mc.house)} · ${signTxt(lon)}`);
+    const lon = P.cusps?.[+c.house - 1];
+    if (!Number.isFinite(lon) || split(lon).sign !== +c.sign) return null;
+    hits.push(`Cúspide de la casa ${roman(+c.house)} · ${signTxt(lon)}`);
   }
   // las casas de un planeta: la suya o, con «Entre casas», también (o solo) la que sigue si está cerca de su cúspide
   const housesOf = (id) => {
@@ -4825,27 +4863,43 @@ function posHits(it) {
     if (!r) return `casa ${roman(P.house[id])}`;
     return r[1] === "pass" ? `casa ${roman(r[0])} (en cúspide, desde la ${roman(P.house[id])})` : `casas ${roman(P.house[id])} y ${roman(r[0])}`;
   };
-  if (PL && (mc.sign !== "all" || mc.house !== "all")) {
+  if (PL && (c.sign !== "" || c.house !== "")) {
     const angle = PL === "asc" || PL === "mc";
     const bodies = PL === "any" ? TRIP_PLANETS : [PL];
-    const ok = bodies.filter((id) => (mc.sign === "all" || split(P.lon[id]).sign === +mc.sign)
-      && (mc.house === "all" || angle || housesOf(id).includes(+mc.house)));
+    const ok = bodies.filter((id) => (c.sign === "" || split(P.lon[id]).sign === +c.sign)
+      && (c.house === "" || angle || housesOf(id).includes(+c.house)));
     if (!ok.length) return null;
-    if (mc.sign !== "all" || mc.house !== "all") {
+    if (c.sign !== "" || c.house !== "") {
       for (const id of ok) hits.push(`${plTxt(id)} · ${signTxt(P.lon[id])}${P.house?.[id] && !angle ? ` · ${houseTxt(id)}` : ""}`);
-    }
-  }
-  if (A) {
-    const types = mc.asp === "hard" ? curCfg?.trips?.asp?.length ? curCfg.trips.asp : ["conjunction", "opposition", "square"] : [mc.asp];
-    const ok = (P.asp || []).filter(([a, b, t]) => types.includes(t) && (a === A || b === A) && (B === "any" || a === B || b === B));
-    if (!ok.length) return null;
-    for (const [a, b, t, orb] of ok) {
-      const o = a === A ? b : a, X = ASPECT[t];
-      hits.push(`${mark(A)}<span class="a-ic ${X.cls}" aria-hidden="true">${X.icon}</span>${mark(o)} ${esc(X.name.toLowerCase())} con ${esc(BODY[o].name)} <span class="hc-orb">${fmtOrb(orb)}</span>`);
     }
   }
   return hits;
 }
+const HARD_NOW = () => (curCfg?.trips?.asp?.length ? curCfg.trips.asp : ["conjunction", "opposition", "square"]);
+/** Un planeta en aspecto con otro, o con cualquiera. Los aspectos salen con los orbes de Configuración; `orb` los achica. */
+function aspHits(it, c) {
+  const A = c.a || c.b, B = c.a ? c.b : "", types = c.asp ? [c.asp] : HARD_NOW();
+  const ok = (find.pos.get(it.id).all || []).filter(([a, b, t, o]) => types.includes(t) && (!A || a === A || b === A) && (!B || a === B || b === B) && (!c.orb || o <= +c.orb));
+  if (!ok.length) return null;
+  return ok.map(([a, b, t, orb]) => {
+    const p = A || a, o = a === p ? b : a, X = ASPECT[t];
+    return `${mark(p)}<span class="a-ic ${X.cls}" aria-hidden="true">${X.icon}</span>${mark(o)} ${esc(X.name.toLowerCase())}${A ? "" : ` de ${esc(BODY[p].name)}`} con ${esc(BODY[o].name)} <span class="hc-orb">${fmtOrb(orb)}</span>`;
+  });
+}
+/** Una condición en palabras, con sus símbolos. */
+function condHTML(c) {
+  if (c.k === "pos") {
+    const who = c.pl ? `${mark(c.pl)} ${esc(BODY[c.pl].name)}` : "Cualquier planeta";
+    const sg = c.sign !== "" ? `<span class="g el-${ELS[+c.sign % 4]}" aria-hidden="true">${signHTML(+c.sign)}</span> ${SIGNS[+c.sign]}` : "";
+    if (!c.pl && sg && c.house) return `Cúspide de la casa ${roman(+c.house)} en ${sg}`;
+    return `${who} en ${sg}${c.house ? `${sg ? " · casa" : "casa"} ${roman(+c.house)}` : ""}`;
+  }
+  const A = c.a || c.b, B = c.a ? c.b : "", X = ASPECT[c.asp];
+  return `${A ? `${mark(A)} ${esc(BODY[A].name)}` : "Un planeta"} en ${X ? `<span class="a-ic ${X.cls}" aria-hidden="true">${X.icon}</span> ${X.name.toLowerCase()}` : "aspecto duro"} con ${B ? `${mark(B)} ${esc(BODY[B].name)}` : A ? "cualquiera" : "otro"}${c.orb ? ` · hasta ${c.orb}°` : ""}`;
+}
+const XSVG = `<svg class="pk-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>`;
+const condChips = (list) => list.map(([c, k]) => `<button type="button" class="pk-chip" data-clear="${k}" title="Sacar esta condición"><span class="cond">${condHTML(c)}</span>${XSVG}</button>`).join(`<span class="cond-yo">${mc.any ? "o" : "y"}</span>`);
+
 // La estrella (favorita) y «···», con «Editar» y «Eliminar» (este, con dos toques: el primero pide confirmar).
 const PENCIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="ic-pencil"><path d="M4.5 19.5 5.4 15 15.8 4.6a1.8 1.8 0 0 1 2.6 0l1 1a1.8 1.8 0 0 1 0 2.6L9 18.6l-4.5.9Z"/><path d="m14 6.4 3.6 3.6"/></g><g class="ic-quill"><path d="M19.6 4.4a5.6 5.6 0 0 0-7.9 0L6.4 9.7a1.6 1.6 0 0 0-.5 1.2v7.2h7.2a1.6 1.6 0 0 0 1.2-.5l5.3-5.3a5.6 5.6 0 0 0 0-7.9Z"/><path d="M16 8 3 21"/><path d="M17.2 14.3H10"/></g></svg>`;
 const TRASH = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 10.5v6M14 10.5v6"/></svg>`;
@@ -4991,11 +5045,11 @@ function pkRow(box, items, cur, none, pick) {
   };
 }
 const pkPlanets = (extra = []) => [...TRIP_PLANETS, ...extra].map((id) => [id,
-  id === "asc" || id === "mc" ? `<span class="pk-t">${BODY[id].tag}</span>` : `<span class="g" aria-hidden="true">${glyphHTML(id)}</span>`, BODY[id].name]);
-const pkSigns = () => SIGNS.map((n, i) => [String(i), `<span class="g" aria-hidden="true">${signHTML(i)}</span>`, n]);
+  id === "asc" || id === "mc" ? `<span class="pk-t">${BODY[id].tag}</span>` : badge(id, "s"), BODY[id].name]);
+const pkSigns = () => SIGNS.map((n, i) => [String(i), `<span class="g el-${ELS[i % 4]}" aria-hidden="true">${signHTML(i)}</span>`, n]);
 const pkHouses = (off = false) => Array.from({ length: 12 }, (_, i) => [String(i + 1), roman(i + 1), `Casa ${roman(i + 1)}`, off]);
 const PK_ASP = ["square", "opposition", "conjunction"];
-const pkAsps = () => PK_ASP.map((t) => [t, `<span class="a-ic" aria-hidden="true">${ASPECT[t].icon}</span><span class="pk-al">${ASPECT[t].name}</span>`, ASPECT[t].name]);
+const pkAsps = (types = PK_ASP) => types.map((t) => [t, `<span class="a-ic ${ASPECT[t].cls}" aria-hidden="true">${ASPECT[t].icon}</span><span class="pk-al">${ASPECT[t].name}</span>`, ASPECT[t].name]);
 /** «Filtros activos»: un chip por búsqueda (posición y aspecto); f con "" para «cualquiera». Tocar uno lo saca. */
 function pkChipsHTML(f, hardWord, aspAlone = false, cuspOk = false) {
   const out = [];
@@ -5024,17 +5078,34 @@ function pkChipsHTML(f, hardWord, aspAlone = false, cuspOk = false) {
   }
   return out.join("");
 }
-function paintMcPickers(angle) {
-  const set = (k) => (v) => { mc[k] = v; mc.page = 1; renderMyCharts(); };
-  pkRow($("#mcPl"), pkPlanets(["asc", "mc"]), mc.pl, "", set("pl"));
-  pkRow($("#mcSign"), pkSigns(), mc.sign, "all", set("sign"));
-  pkRow($("#mcHouse"), pkHouses(angle), mc.house, "all", set("house"));
-  pkRow($("#mcA"), pkPlanets(), mc.a, "", set("a"));
-  pkRow($("#mcAsp"), pkAsps(), mc.asp, "hard", set("asp"));
-  pkRow($("#mcB"), pkPlanets().map((x) => [...x, x[0] === mc.a]), mc.b, "any", set("b"));
-  const chips = pkChipsHTML({ pl: mc.pl, sign: mc.sign === "all" ? "" : mc.sign, house: mc.house === "all" ? "" : mc.house,
-    a: mc.a, asp: mc.asp === "hard" ? "" : mc.asp, b: mc.b === "any" ? "" : mc.b }, "aspecto duro", false, true);
-  return chips;
+const MC_ASP = ["conjunction", "square", "opposition", "trine", "sextile", "quincunx"];
+/** El panel de filtros: la solapa, los botones, lo elegido en palabras y las condiciones ya puestas. */
+function paintMcFilters(conds) {
+  const { pos, asp, tab } = mc, set = (c, k) => (v) => { c[k] = v; mc.page = 1; renderMyCharts(); };
+  const angle = pos.pl === "asc" || pos.pl === "mc";       // el Ascendente y el Medio Cielo siempre están en la I y la X: sin casa
+  if (angle) pos.house = "";
+  if (asp.a && asp.b === asp.a) asp.b = "";
+  $("#mcSpill").disabled = angle || !conds.some(([c]) => c.k === "pos" && c.house && !(!c.pl && c.sign !== ""));
+  document.querySelectorAll("#mcFilters [data-tab]").forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+  $("#mfPos").hidden = tab !== "pos"; $("#mfAsp").hidden = tab !== "asp";
+  pkRow($("#mcPl"), pkPlanets(["asc", "mc"]), pos.pl, "", set(pos, "pl"));
+  pkRow($("#mcSign"), pkSigns(), pos.sign, "", set(pos, "sign"));
+  pkRow($("#mcHouse"), pkHouses(angle), pos.house, "", set(pos, "house"));
+  pkRow($("#mcA"), pkPlanets(), asp.a, "", set(asp, "a"));
+  pkRow($("#mcAsp"), pkAsps(MC_ASP), asp.asp, "", set(asp, "asp"));
+  pkRow($("#mcB"), pkPlanets().map((x) => [...x, x[0] === asp.a]), asp.b, "", set(asp, "b"));
+  const c = mc[tab], ok = condOk(c), rest = conds.filter(([, k]) => k !== tab);
+  $("#mfNow").classList.toggle("on", ok);
+  $("#mfNowTxt").innerHTML = ok ? condHTML(c) : c.pl ? `${mark(c.pl)} ${esc(BODY[c.pl].name)}: elegí un signo${angle ? "" : " o una casa"}` : tab === "pos" ? "Elegí un planeta, un signo o una casa" : "Elegí un planeta o un aspecto";
+  $("#mfNowX").hidden = !ok && !c.pl;
+  $("#mfOrbBox").hidden = tab !== "asp" || !ok; $("#mfOrb").value = asp.orb;
+  $("#mfAdd").disabled = !ok;
+  $("#mfClear").disabled = !conds.length && !pos.pl;
+  $("#mfConds").hidden = !rest.length;
+  $("#mfChips").innerHTML = condChips(rest);
+  $("#mfYO").hidden = conds.length < 2;
+  document.querySelectorAll("#mfYO button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.any === "1") === mc.any)));
+  $("#mcPosN").hidden = !conds.length; $("#mcPosN").textContent = conds.length;
 }
 function setGPop(open, focusBtn = false) {
   const p = $("#mcGPop");
@@ -5166,16 +5237,10 @@ function renderMyCharts() {
   $("#mcPanel").hidden = !items.length;
   $("#mcFilters").hidden = !items.length || !mc.posOpen;
   $("#mcPosBtn").setAttribute("aria-expanded", String(!!mc.posOpen && !!items.length));
-  // casa y signo no se combinan con el Ascendente y el Medio Cielo (siempre están en la I y la X)
-  const angle = mc.pl === "asc" || mc.pl === "mc";
-  if (angle && mc.house !== "all") mc.house = "all";
-  if (mc.a && mc.b === mc.a) mc.b = "any";
-  const cuspMode = !mc.pl && mc.sign !== "all" && mc.house !== "all";
-  $("#mcSpill").disabled = angle || mc.house === "all" || cuspMode;
-  const posChips = paintMcPickers(angle);
-  const posOn = mc.sign !== "all" || mc.house !== "all" || !!mc.a || mc.b !== "any";
-  const needFull = mc.needFull = mc.house !== "all" || !!mc.a || mc.b !== "any";
-  const ready = needFull ? fullReady : posReady;
+  const conds = mcConds(), posOn = conds.length > 0;
+  paintMcFilters(conds);
+  const needFull = mc.needFull = conds.some(([c]) => c.k === "asp") ? "asp" : conds.some(([c]) => c.house !== "");
+  const ready = needFull === "asp" ? aspReady : needFull ? fullReady : posReady;
   const missing = posOn || bySign(mc.order) ? items.filter((it) => !ready(it)) : [];
   const failed = missing.filter((it) => find.errs.has(it.id));
   if (missing.length && !find.running && !failed.length && !isPublic()) runFind(needFull);
@@ -5183,16 +5248,15 @@ function renderMyCharts() {
   calc.hidden = find.running || !missing.length;
   calc.textContent = failed.length ? "Reintentar" : `Calcular posiciones (${missing.length} ${missing.length === 1 ? "carta" : "cartas"})`;
   $("#mcProg").textContent = find.running ? `Calculando posiciones: ${find.done} de ${find.total}` : "";
-  $("#mcNote").textContent = "Sin planeta, signo y casa buscan la cúspide («Casa II en Piscis»); solo el signo o solo la casa, cualquier planeta. " +
-    "Las posiciones y los aspectos usan los orbes de Configuración; sin aspecto elegido, valen los aspectos duros de los viajes de planetas." +
+  $("#mcNote").textContent = "Tocá un botón para elegirlo y de nuevo para soltarlo; la lista se filtra sola. Con «+ Condición» lo elegido queda puesto y podés buscar otra cosa a la vez: con Y se tienen que cumplir todas; con O, alguna. " +
+    "Sin planeta, el signo o la casa valen para cualquiera; signo y casa juntos buscan la cúspide («Casa II en Piscis»). Los aspectos usan los orbes de Configuración, y acá se pueden achicar; sin elegir cuál, valen los duros de los viajes de planetas." +
     (isPublic() ? " Cada carta se calcula una vez: los datos de nacimiento se envían al servidor solo para eso; las posiciones quedan en este navegador." : "");
-  const anyFilter = !!(mc.q.trim() || mc.fav || mc.group || mc.pl || posOn || mc.asp !== "hard");
-  $("#mcFiltersSum").textContent = posOn ? "Búsqueda activa" : "";
-  $("#mcFilters").classList.toggle("on", posOn);
+  const anyFilter = !!(mc.q.trim() || mc.fav || mc.group || posOn);
   $("#mcPosBtn").classList.toggle("on", posOn);
-  $("#mcActive").hidden = !anyFilter || !items.length;
+  // con el panel abierto, las condiciones se ven ahí
+  $("#mcActive").hidden = !anyFilter || !items.length || (mc.posOpen && !(mc.q.trim() || mc.fav || mc.group));
   const chip = (k, label, hue) => `<button type="button" class="pk-chip" data-clear="${k}" aria-label="Quitar: ${esc(label)}">${hue === undefined ? "" : `<span class="gdot" style="--gh:${hue}" aria-hidden="true"></span>`}${esc(label)}<svg class="pk-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
-  $("#mcActiveChips").innerHTML = (mc.q.trim() ? chip("q", `«${mc.q.trim()}»`) : "") + (mc.fav ? chip("fav", "Favoritas") : "") + (mc.group ? chip("group", gName, mc.group === NO_GROUP ? undefined : groupHue(gName)) : "") + posChips;
+  $("#mcActiveChips").innerHTML = (mc.q.trim() ? chip("q", `«${mc.q.trim()}»`) : "") + (mc.fav ? chip("fav", "Favoritas") : "") + (mc.group ? chip("group", gName, mc.group === NO_GROUP ? undefined : groupHue(gName)) : "") + (mc.posOpen ? "" : condChips(conds));
 
   // filtrar
   const q = fold(mc.q.trim());
@@ -5202,7 +5266,7 @@ function renderMyCharts() {
   if (posOn) {
     list = list.filter((it) => {
       if (!ready(it)) return false;
-      const h = posHits(it);
+      const h = posHits(it, conds);
       if (h) hitsOf.set(it.id, h);
       return !!h;
     });
@@ -5211,6 +5275,7 @@ function renderMyCharts() {
   mc.page = Math.min(Math.max(1, mc.page), pages);
   const shown = list.slice((mc.page - 1) * MC_PAGE, mc.page * MC_PAGE);
   // con filtros, cuántas cumplen; la fila de la cuenta queda solo para los avisos (ninguna cumple, faltan calcular, no se pudo)
+  $("#mfSee").innerHTML = `${posOn && missing.length === items.length ? "Ver las cartas" : `Ver ${list.length} ${list.length === 1 ? "carta" : "cartas"}`} <span aria-hidden="true">→</span>`;
   $("#mcStat").innerHTML = `<b>${list.length}</b> de ${items.length}`;
   const count = $("#mcCount");
   const msgs = [];
