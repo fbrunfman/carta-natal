@@ -595,6 +595,9 @@ table.grid { table-layout: fixed; margin-top: 6px; }
 
 /* ---------- balance de elementos ---------- */
 .cross { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px; }
+/* Tierra y Agua (los triángulos que apuntan hacia abajo): los planetas se apoyan en el fondo de su cuadro; Fuego y Aire quedan arriba */
+.quad:is(.earth, .water) { display: flex; flex-direction: column; }
+.quad:is(.earth, .water) > ul { margin-top: auto; }
 .quad { min-width: 0; min-height: 168px; padding: 12px 12px 14px; }
 .quad.fire { background: var(--fire); }
 .quad.air { background: var(--air); }
@@ -762,18 +765,57 @@ input[type="range"] { display: block; width: 100%; margin: 4px 0 0; accent-color
 .pdlg :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .pdl-titles h2:focus { outline: none; }
 
-/* el cuadro de «Imprimir» */
-.prdlg { width: min(440px, calc(100vw - 24px)); }
-.prdlg form { display: flex; flex-direction: column; min-height: 0; }
-.prd-body { padding: 14px 20px 18px; overflow-y: auto; }
-.prd-body .home-chips { margin-top: 0; }
-.prd-list { margin: 16px 0 4px; padding: 0; border: 0; min-width: 0; }
-.prd-list .check { margin: 0 0 12px; font-size: calc(15px * var(--fs)); }
-.prd-list .check input { width: 18px; height: 18px; }
-.prd-body .status { margin: 0 0 6px; min-height: 1.3em; }
-.prd-body .pdl-fine { margin: 0 0 16px; line-height: 1.5; }
-.prd-body .actions { margin-top: 0; }
-.prd-body .actions .primary, .prd-body .actions .secondary { height: 42px; }
+/* la vista previa de impresión (print.js) */
+.prdlg { padding: 0; border: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; background: var(--surface); color: var(--ink); font-size: calc(15px * var(--fs)); overflow: hidden; }
+.prdlg form { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) calc(348px * var(--ui)); height: 100%; }
+.prd-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 11px 14px 11px 22px; border-bottom: 1px solid var(--line); }
+.prd-top h2 { margin: 0; white-space: nowrap; font: 600 calc(20px * var(--fs))/1.2 var(--serif); }
+.prd-pages { flex: 1; color: var(--ink-2); font-size: calc(14px * var(--fs)); white-space: nowrap; }
+.prd-top .primary { flex: none; width: auto; height: 40px; margin: 0; padding: 0 24px; }
+.prd-side input[type="range"] { accent-color: var(--accent-2); }
+.prd-view { position: relative; display: grid; overflow: auto; padding: 26px; background: color-mix(in srgb, var(--ink-2) 26%, var(--bg)); overscroll-behavior: contain; }
+:root[data-theme="dark"] .prd-view { background: var(--field); }
+.prd-stage { place-self: center; overflow: visible; }
+.prs-frame { display: block; border: 0; transform-origin: 0 0; background: none; color-scheme: light; }
+.prdlg.wait .prs-frame { visibility: hidden; }
+.prs-back { position: fixed; left: -9999px; top: 0; visibility: hidden; pointer-events: none; }
+.prd-side { overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 22px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 20px; }
+.prd-side > section[hidden], .prd-sw[hidden] { display: none; }
+.prd-h { display: block; margin: 0 0 8px; font: 600 calc(14.5px * var(--fs))/1.3 var(--sans); color: var(--ink); }
+.prd-hrow { display: flex; justify-content: space-between; }
+.prd-hrow output { font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.prd-side #prdName { width: 100%; margin: 0; }
+.prd-side .home-chips { gap: 6px; margin: 0 0 6px; }
+.prd-side .home-chip { padding: 5px 11px; font-size: calc(13px * var(--fs)); }
+.prd-list { list-style: none; margin: 0; padding: 0; }
+.prd-list li { display: flex; align-items: center; border-radius: 8px; }
+.prd-list li.drag { background: var(--accent-soft); }
+.prd-grip { flex: none; display: grid; place-items: center; width: 30px; height: 40px; margin-left: -8px; padding: 0; border: 0; background: none; color: var(--ink-2); cursor: grab; touch-action: none; }
+.prd-list li.drag .prd-grip { cursor: grabbing; }
+.prd-grip svg { width: 20px; height: 20px; fill: currentColor; }
+.prd-sw { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; cursor: pointer; }
+.prd-sw input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--field); cursor: pointer; transition: background .12s; }
+.prd-sw input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink-2); transition: transform .12s; }
+.prd-sw input:checked { background: var(--accent-2); border-color: var(--accent-2); }
+.prd-sw input:checked::after { background: var(--accent-ink); transform: translateX(16px); }
+.prd-side .status { margin: 2px 0 0; }
+.prd-side .status:empty { display: none; }
+#prdSizeBox.off { opacity: .45; }
+.prd-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--field); }
+.prd-seg button { min-height: 34px; padding: 4px 10px; border: 0; border-radius: 99px; background: none; color: var(--ink); font-size: calc(14px * var(--fs)); cursor: pointer; }
+.prd-seg button[aria-pressed="true"] { background: var(--accent-2); color: var(--accent-ink); }
+.prd-reset { align-self: flex-start; padding: 6px 0; cursor: pointer; }
+.prdlg :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* celular y tableta parada: las hojas arriba y los controles abajo */
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1100px) {
+  .prdlg form { grid-template: auto minmax(0, 44fr) minmax(0, 56fr) / minmax(0, 1fr); }
+  .prd-top { padding: 8px 8px 8px 16px; gap: 8px; }
+  .prd-top h2 { font-size: calc(17px * var(--fs)); }
+  .prd-view { padding: 14px; }
+  .prd-side { border-left: 0; border-top: 1px solid var(--line); padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 480px) { .prd-top h2 span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 420px) { .prd-top h2 { font-size: calc(16px * var(--fs)); } .prd-pages { font-size: calc(13px * var(--fs)); } .prd-top .primary { padding: 0 14px; } }
 
 @media (max-width: 520px) {
   .pdlg { width: calc(100vw - 16px); max-height: 92vh; border-radius: 12px; }
@@ -2082,7 +2124,9 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
 }
 
 @media print {
-  @page { margin: 12mm; }
+  /* Sin margen de página, el navegador no tiene dónde escribir la fecha, el título, la dirección y el número de hoja. El margen lo
+     pone .shell, y box-decoration-break hace que se repita arriba y abajo de cada hoja. */
+  @page { margin: 0; }
   :root { --fs: 1 !important; --ui: 1 !important; --wheel: 1 !important; }
   html, body { background: #fff !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -2090,7 +2134,7 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
   .mbar, .fab, .tpill, .tsheet-head, .noted, .ncell, .nbtn, .wnote, .nbar, .npop, .nlit, .hwedge, .pfi, .title-pick, .cpick, .cinfo, #tripMore, .tp-count, #notesBtn,
   .topbar, .cfgp, .cfgp-scrim, .tb-menu, .modebar, .title-pin, .busybar, .calc-wait, .tools, .tabs, .seg.orb, .calbar, #sumView, #error, #intro,
   .legend .hint, .interp, #stairInfo, dialog, .trip-pick { display: none !important; }
-  .shell { display: block; min-height: 0; }
+  .shell { display: block; min-height: 0; padding: 12mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   main { padding: 0; }
 
   .head { margin-bottom: 4pt; }
@@ -2146,6 +2190,7 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
   #gridTable { max-width: 8.4cm; }
   /* elementos: los cuatro en una fila, para que entren en la hoja junto al cuadro y los aspectos */
   .cross { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6pt; }
+  .quad:is(.earth, .water) > ul { margin-top: 0; }          /* en la hoja van los cuatro en una fila: todos desde arriba */
   .quad { min-height: 0; padding: 8pt 8pt 9pt; border: 0 !important; border-right: 1px solid #999 !important; }
   .quad:last-child { border-right: 0 !important; }
   .quad h3 { margin-bottom: 6pt; font-size: 10pt; }
@@ -2155,6 +2200,53 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
   #panel-asp table { max-width: none; font-size: 8.5pt; }
   #panel-asp th { padding: 3pt 3pt 2pt; }
   #panel-asp td { padding: 2pt 3pt; }
+
+  /* Las hojas que arma print.js (.psheet): las mismas en la vista previa y al imprimir. */
+  @page hoja { size: A4 portrait; margin: 0; }
+  :root[data-psheets] body { display: block; margin: 0; padding: 0; min-height: 0; }
+  :root[data-psheets] body > :not(#printSheets, .psheet) { display: none !important; }
+  .psheet { page: hoja; box-sizing: border-box; width: 210mm; height: 297mm; padding: 12mm; overflow: hidden; background: #fff; color: var(--ink); break-after: page; break-inside: avoid; }
+  .psheet:last-child { break-after: auto; }
+  .ps-in { height: 100%; display: flex; flex-direction: column; gap: 11pt; }
+  .ps-in > * { flex: none; width: 100%; margin: 0 !important; padding: 0 !important; }
+  .psheet .head { display: block; margin: 0; }
+  .psheet .head p { display: block; max-width: none; }
+  .psheet .note { display: block; margin: 6pt 0 0; padding: 3pt 8pt; font-size: 9.5pt; }
+  .psheet .wheel { display: block; margin: 0 auto; flex: none; }
+  .psheet .legend { position: static; width: 100%; max-width: none; margin: 5pt 0 0 !important; padding: 0 !important; border: 0; background: none; justify-content: center; }
+  .psheet .data { display: grid; max-width: none; border: 0; background: none; container: none; }
+  .psheet .data > [role="tabpanel"] { display: block !important; grid-column: 1 / -1; order: 0; min-width: 0; }
+  .psheet .data.ps-two > [role="tabpanel"] { grid-column: auto; }
+  .psheet .data > [role="tabpanel"]::before {
+    display: block; margin: 0 0 3pt; padding-bottom: 2pt; border-bottom: 1px solid #999;
+    font: 600 9.5pt var(--sans); letter-spacing: .08em; text-transform: uppercase; color: #333;
+  }
+  .psheet #aspTable { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9cm; align-items: start; column-count: auto; }
+  .psheet .data.ps-half { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* superposición: las dos tablas, una al lado de la otra */
+  .psheet #panel-over:has(table) { columns: 2; column-gap: 14pt; }
+  .psheet #panel-over::before { column-span: all; }
+  .psheet #panel-over h3 { margin: 0 0 2pt; padding-top: 4pt; break-after: avoid; }
+  .psheet #panel-over table { break-inside: avoid; font-size: 8.5pt; }
+  .psheet #panel-over :is(th, td) { padding-left: 3pt; padding-right: 3pt; white-space: nowrap; }
+  .psheet .ps-cont > [role="tabpanel"]::before { content: "Sigue"; }
+  .psheet .ps-cont .count { display: none; }
+  /* elementos en cruz: Tierra y Agua con los planetas abajo, como en pantalla */
+  :root[data-pelem="cruz"] .psheet .cross { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 12cm; margin-left: auto; margin-right: auto; }
+  :root[data-pelem="cruz"] .psheet .cross { grid-auto-rows: 1fr; }
+  :root[data-pelem="cruz"] .psheet .quad:nth-child(even) { border-right: 0 !important; }
+  :root[data-pelem="cruz"] .psheet .quad:nth-child(-n+2) { border-bottom: 1px solid #999 !important; }
+  :root[data-pelem="cruz"] .psheet .quad:is(.earth, .water) > ul { margin-top: auto; }
+  /* blanco y negro: los colores los pasa a grises print.js; acá, lo que además conviene aclarar o distinguir */
+  :root[data-pcolor="bn"] { --ink: #111; --ink-2: #444; --hard: #111; --soft: #777; --minor: #555; --reach: #333; --trip: #333; }
+  :root[data-pcolor="bn"] .wheel .sg { fill: #fff !important; filter: none !important; }
+  :root[data-pcolor="bn"] .wheel .sgn { stroke: #111 !important; filter: none !important; }
+  :root[data-pcolor="bn"] .wheel .sgline { stroke: #111 !important; }
+  :root[data-pcolor="bn"] .wheel .ring:not(.thin) { stroke: #111 !important; }
+  :root[data-pcolor="bn"] .psheet .pd-bg { fill: #f3f3f3 !important; stroke: #555 !important; }
+  :root[data-pcolor="bn"] .psheet .pd-gl { stroke: #111 !important; }
+  :root[data-pcolor="bn"] .psheet .quad { background: #fff !important; }
+  :root[data-pcolor="bn"] .psheet :is(image, img) { filter: grayscale(1); }
 }
 
 /* planetas entre casas: marcas en las tablas y en la leyenda */

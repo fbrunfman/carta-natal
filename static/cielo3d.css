@@ -39,6 +39,15 @@
 .s3-panel h3 { margin: 0; font-size: calc(19px * var(--fs)); font-weight: 600; }
 .s3-when { margin: 2px 0 0; color: var(--ink-2); font-size: calc(14.5px * var(--fs)); font-variant-numeric: tabular-nums; }
 .sky3d .s3-reset { align-self: flex-start; margin-top: 8px; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 99px; background: transparent; font-size: calc(13.5px * var(--fs)); }
+.sky3d .s3-epoch { flex: none; margin-top: 12px; }
+.sky3d .s3-epoch button { flex: 1; }
+.s3-loc { margin: 8px 0 0; color: var(--ink-2); font-size: calc(13.5px * var(--fs)); line-height: 1.45; }
+.sky3d .s3-loc button { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+:is(#s3-ver, #h3-ver) h4 { margin: 14px 0 2px; font-size: calc(16px * var(--fs)); }
+.s3-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.s3-dim { color: var(--ink-2); }
+.s3-none { margin: 6px 0 0; color: var(--ink-2); font-size: calc(14.5px * var(--fs)); }
+.s3-off, .s3-tabs [hidden] { display: none !important; }
 .s3-tabs { display: flex; gap: 4px; margin-top: 12px; border-bottom: 1px solid var(--line); }
 .s3-tabs button { padding: 9px 12px; border: 0; border-bottom: 2.5px solid transparent; background: none; color: var(--ink-2); font-size: calc(15px * var(--fs)); }
 .s3-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-color: var(--accent-2); }
@@ -108,4 +117,36 @@
   .s3-tabs { margin-top: 6px; }
 }
 @media (max-height: 620px) and (min-width: 641px) { .s3-panel { padding-block: 12px; } }
+
+/* ---------- «Cielo de hoy» de Inicio: la vista Horizonte, en su cuadro ---------- */
+.hsky-pick { display: flex; width: fit-content; margin: 0 auto 12px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 99px; }
+.hsky-pick button { min-height: 32px; padding: 0 16px; border: 0; border-radius: 99px; background: none; color: inherit; font-size: calc(14px * var(--fs)); cursor: pointer; }
+.hsky-pick button[aria-pressed="true"] { background: var(--accent-2); color: var(--accent-ink); }
+.sky3d.sky3d-home { position: relative; inset: auto; z-index: 0; display: block; overflow: visible; }
+.sky3d.sky3d-home[hidden] { display: none; }
+.sky3d-home .s3-main { height: min(560px, 64vh); min-height: 380px; margin: 0; padding: 0 12px 12px; }
+.sky3d-home .s3-cv { inset: 0 0 auto; height: 0; border-radius: 10px; touch-action: pan-y; }
+.sky3d-home .s3-view { margin: 0; }
+.sky3d-home .s3-top { top: 12px; }
+.sky3d-home .s3-zoom { top: 12px; bottom: auto; }
+.sky3d-home :is([aria-label="Vista"], .s3-speed, .s3-panel header button, .s3-epoch, .s3-tabs, .s3-chart, .s3-lat, .s3-asc, #h3-capas, #h3-ang, #h3-guia) { display: none !important; }
+.sky3d-home :is(.s3-seg, .s3-zoom, .s3-bar) { color: var(--ink); }
+.sky3d-home .s3-panel { display: block; padding: 14px 2px 0; border: 0; background: none; }
+.sky3d-home .s3-panel h3 { font-size: calc(17px * var(--fs)); }
+.sky3d-home .s3-scroll { overflow: visible; padding: 0; }
+.sky3d-home .s3-row { min-height: 38px; }
+.sky3d-home .s3-name { min-height: 36px; margin-left: -8px; }
+.sky3d-home .s3-info { margin-top: 12px; }
+#h3-ver { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 0 32px; }
+.sky3d-home:not(.s3-on) > * { visibility: hidden; }
+.sky3d-home:not(.s3-on)::before { content: "Calculando el cielo…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); }
+.sky3d-home.s3-failed::before { content: "No se pudo calcular el cielo. Se vuelve a probar en unos segundos."; }
+/* cuadro de pergamino (Cielo de hoy: Ilustrado): los textos en tinta, y los botones que van sobre el cielo con los colores de la app */
+:root[data-sky="art"] .hsky-pick { border-color: #a98a55; }
+:root[data-sky="art"] .hsky-pick button[aria-pressed="true"] { background: #3b2a17; color: #f6ead0; }
+:root[data-sky="art"] .sky3d-home .s3-panel { --ink: #3b2a17; --ink-2: #6b5234; --accent: #7a4a1c; --accent-soft: rgba(90, 60, 20, .16); --hover: rgba(90, 60, 20, .1); --line-strong: #a98a55; color: var(--ink); }
+:root[data-sky="art"] .sky3d-home .s3-cv { box-shadow: 0 0 0 2px rgba(59, 42, 23, .55); }
+@media (max-width: 640px) {
+  .sky3d-home .s3-main { height: 420px; padding: 0 8px 8px; }
+}
 @media print { .sky3d { display: none; } }

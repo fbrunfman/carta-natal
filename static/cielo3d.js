@@ -11,145 +11,9 @@ import { SIGNS, ELEMENT, BODY, split, fmtPos, signHTML, esc } from "./astro-data
 import { BODY_SVG, SIGN_SVG } from "./glyphs.js";
 import { spreadRing } from "./layout.js";
 import { loadLand, landAt } from "./globe.js";
-
-const D = Math.PI / 180;
-const norm = (x) => ((x % 360) + 360) % 360;
-const sin = (d) => Math.sin(d * D), cos = (d) => Math.cos(d * D);
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const lerp = (a, b, t) => a + (b - a) * t;
-const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
-
-// ---------- geometría (sin DOM: se prueba con node) --------------------------------------------
-export const SIDEREAL = 360.98564736629 / 1440;          // grados de hora sidérea por minuto de reloj
-/** Oblicuidad de la eclíptica en un día juliano. */
-export const obliquity = (jd) => 23.4392911 - 0.0130042 * ((jd - 2451545) / 36525);
-/** Hora sidérea local (ascensión recta del Medio Cielo) a partir de la longitud del MC. */
-export const armcOf = (mc, eps) => norm(Math.atan2(sin(mc) * cos(eps), cos(mc)) / D);
-export const mcOf = (armc, eps) => norm(Math.atan2(sin(armc), cos(armc) * cos(eps)) / D);
-/** Eclíptica (longitud, latitud) → horizonte [Este, Norte, Arriba]. */
-export function toLocal(lon, blat, armc, lat, eps) {
-  const x = cos(blat) * cos(lon), y0 = cos(blat) * sin(lon), z0 = sin(blat);
-  return eqToLocal(x, y0 * cos(eps) - z0 * sin(eps), y0 * sin(eps) + z0 * cos(eps), armc, lat);
-}
-/** Ecuatorial (vector) → horizonte. */
-export function eqToLocal(x, y, z, armc, lat) {
-  const c = x * cos(armc) + y * sin(armc), s = x * sin(armc) - y * cos(armc);
-  return [-s, z * cos(lat) - c * sin(lat), z * sin(lat) + c * cos(lat)];
-}
-/** Ascendente: de los dos cruces de la eclíptica con el horizonte, el del lado Este. */
-export function ascOf(armc, lat, eps) {
-  const f = clamp(lat, -89.99, 89.99);
-  const a = norm(Math.atan2(cos(armc), -(sin(armc) * cos(eps) + Math.tan(f * D) * sin(eps))) / D);
-  return toLocal(a, 0, armc, f, eps)[0] >= 0 ? a : norm(a + 180);
-}
-
-const decOf = (lon, eps) => Math.asin(clamp(sin(eps) * sin(lon), -1, 1)) / D;
-/** Semiarco diurno (grados de giro entre el horizonte y el meridiano, por arriba) de una declinación. */
-export const semiArc = (dec, lat) => Math.acos(clamp(-Math.tan(lat * D) * Math.tan(dec * D), -1, 1)) / D;
-/** Placidus no existe cerca de los polos: ahí el motor usa Porfirio (el mismo límite que astro.py). */
-export const houseSystem = (sys, lat) => ((sys === "P" || sys === "K") && Math.abs(lat) > 66 ? "O" : sys);
-/** Las 12 cúspides, como las da el motor (se compara con Swiss Ephemeris en las pruebas). Sirve para animar entre un cálculo y otro. */
-export function houseCusps(system, armc, lat, eps) {
-  const sys = houseSystem(system, lat), asc = ascOf(armc, lat, eps), mc = mcOf(armc, eps), six = (c10, c11, c12, c1, c2, c3) => [c1, c2, c3, c10 + 180, c11 + 180, c12 + 180, c1 + 180, c2 + 180, c3 + 180, c10, c11, c12].map(norm);
-  if (sys === "E") return Array.from({ length: 12 }, (_, i) => norm(asc + i * 30));
-  if (sys === "W") return Array.from({ length: 12 }, (_, i) => norm(Math.floor(asc / 30) * 30 + i * 30));
-  if (sys === "O") { const a = norm(asc - mc) / 3, b = norm(mc + 180 - asc) / 3; return six(mc, mc + a, mc + 2 * a, asc, asc + b, asc + 2 * b); }
-  if (sys === "K") { const sa = semiArc(decOf(mc, eps), lat) / 3, at = (x) => ascOf(norm(armc + x), lat, eps); return six(mc, at(-2 * sa), at(-sa), asc, at(sa), at(2 * sa)); }
-  if (sys === "P") {
-    const cusp = (f, day) => {                          // el grado que ya recorrió esa parte de su semiarco
-      let ra = armc + (day ? 90 * f : 180 - 90 * f), lon = 0;
-      for (let i = 0; i < 60; i++) { lon = mcOf(norm(ra), eps); const sa = semiArc(decOf(lon, eps), lat), r2 = armc + (day ? sa * f : 180 - (180 - sa) * f), d = r2 - ra; ra += d * 0.85; if (Math.abs(d) < 1e-7) break; }
-      return lon;
-    };
-    return six(mc, cusp(1 / 3, true), cusp(2 / 3, true), asc, cusp(2 / 3, false), cusp(1 / 3, false));
-  }
-  // Regiomontano y Campanus: planos que pasan por el Norte y el Sur del horizonte
-  const plane = (E, U) => { const a = toLocal(0, 0, armc, lat, eps), b = toLocal(90, 0, armc, lat, eps), n = (v) => v[2] * E - v[0] * U; const l = norm(Math.atan2(-n(a), n(b)) / D), v = toLocal(l, 0, armc, lat, eps); return v[0] * E + v[2] * U >= 0 ? l : norm(l + 180); };
-  const at = (i) => { if (sys === "C") return plane(cos(i * 30), sin(i * 30)); const r = armc + 90 - i * 30, v = eqToLocal(cos(r), sin(r), 0, armc, lat); return plane(v[0], v[2]); };
-  return six(mc, at(2), at(1), asc, at(-1), at(-2));
-}
-/** Los límites entre casas como líneas del cielo del lugar (sin el horizonte ni el meridiano): [[Este, Norte, Arriba], …] por línea. */
-export function houseLines(system, cusps, armc, lat, eps, reach = 86) {       // reach: hasta qué distancia del ecuador (o del aro) llegan
-  const sys = houseSystem(system, lat), N = 40, out = [];
-  if (sys === "K") return out;                            // Koch no divide el cielo con líneas: solo da los puntos del aro
-  if (sys === "P") {                                      // cada punto está a 1/3 o 2/3 del camino entre el meridiano y el horizonte
-    const lim = Math.min(reach, (90 - Math.abs(lat)) * 0.985);
-    for (const day of [true, false]) for (const f of [-2 / 3, -1 / 3, 1 / 3, 2 / 3]) out.push(Array.from({ length: N + 1 }, (_, i) => { const dec = lim * Math.sin((i / N - 0.5) * Math.PI), sa = semiArc(dec, lat), ra = day ? sa * f : 180 + (180 - sa) * f; return eqToLocal(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec), 0, lat); }));
-    return out;
-  }
-  cusps.forEach((c, i) => {
-    if (i % 3 === 0 && !["E", "W"].includes(sys)) return;
-    if (sys === "R" || sys === "C") { const v = toLocal(c, 0, armc, lat, eps), n = Math.hypot(v[0], v[2]) || 1; out.push(Array.from({ length: N + 1 }, (_, j) => { const a = (j / N) * 180; return [sin(a) * v[0] / n, cos(a), sin(a) * v[2] / n]; })); }
-    else out.push(Array.from({ length: N + 1 }, (_, j) => toLocal(c, -reach + (j / N) * 2 * reach, armc, lat, eps)));
-  });
-  return out;
-}
-
-// cámaras: matriz [derecha, arriba, hacia quien mira] ↔ cuaternión, para girar de una a otra por el camino más corto
-function toQuat([r, u, t]) {
-  const m = [r[0], r[1], r[2], u[0], u[1], u[2], t[0], t[1], t[2]], tr = m[0] + m[4] + m[8];
-  let q;
-  if (tr > 0) { const s = 2 * Math.sqrt(tr + 1); q = [s / 4, (m[7] - m[5]) / s, (m[2] - m[6]) / s, (m[3] - m[1]) / s]; }
-  else if (m[0] > m[4] && m[0] > m[8]) { const s = 2 * Math.sqrt(1 + m[0] - m[4] - m[8]); q = [(m[7] - m[5]) / s, s / 4, (m[1] + m[3]) / s, (m[2] + m[6]) / s]; }
-  else if (m[4] > m[8]) { const s = 2 * Math.sqrt(1 + m[4] - m[0] - m[8]); q = [(m[2] - m[6]) / s, (m[1] + m[3]) / s, s / 4, (m[5] + m[7]) / s]; }
-  else { const s = 2 * Math.sqrt(1 + m[8] - m[0] - m[4]); q = [(m[3] - m[1]) / s, (m[2] + m[6]) / s, (m[5] + m[7]) / s, s / 4]; }
-  return q;
-}
-function fromQuat([w, x, y, z]) {
-  return [
-    [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
-    [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
-    [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
-  ];
-}
-export function blendCam(a, b, t) {
-  if (t <= 0) return a;
-  if (t >= 1) return b;
-  const p = toQuat(a); let q = toQuat(b), c = p.reduce((s, v, i) => s + v * q[i], 0);
-  if (c < 0) { q = q.map((v) => -v); c = -c; }
-  let k1 = 1 - t, k2 = t;
-  if (c < 0.9995) { const o = Math.acos(c), s = Math.sin(o); k1 = Math.sin((1 - t) * o) / s; k2 = Math.sin(t * o) / s; }
-  const r = p.map((v, i) => v * k1 + q[i] * k2), n = Math.hypot(...r);
-  return fromQuat(r.map((v) => v / n));
-}
-/** Cámara desde afuera: `az` = desde qué lado se mira (0 = desde el Norte), `el` = altura. */
-export function orbitCam(az, el) {
-  const t = [sin(az) * cos(el), cos(az) * cos(el), sin(el)], r = [-cos(az), sin(az), 0];
-  return [r, cross(t, r), t];
-}
-/** Cámara de la carta: de frente a la eclíptica, Ascendente a la izquierda, casas en sentido antihorario. */
-export function chartCam(asc, armc, lat, eps) {
-  const a = toLocal(asc, 0, armc, lat, eps), n = toLocal(0, 90, armc, lat, eps);
-  return [mul(a, -1), mul(cross(n, a), -1), n];
-}
-/**
- * Cámara que sigue a la eclíptica: parte de la de la carta y se inclina para verla en tres dimensiones, desde un poco arriba del
- * horizonte, pero sin pasar de 55° (el aro queda siempre abierto). `dx`, `dy`: lo que se giró a mano.
- */
-export function followCam([r, u, t], dx = 0, dy = 0) {
-  const p = clamp(clamp(20 - Math.asin(clamp(t[2], -1, 1)) / D, -48, 55) + dy, -80, 80);
-  const u1 = u.map((v, i) => v * cos(p) - t[i] * sin(p)), t1 = t.map((v, i) => v * cos(p) + u[i] * sin(p));
-  return [r.map((v, i) => v * cos(dx) - t1[i] * sin(dx)), u1, t1.map((v, i) => v * cos(dx) + r[i] * sin(dx))];
-}
-/** Mirar desde el lugar hacia el acimut `az`: [x, y] en la pantalla (el horizonte es y = 0) y z = cuánto queda de frente (-1 = atrás). */
-export function lookProject(v, az) {
-  const z = v[0] * sin(az) + v[1] * cos(az), k = 2 / (1 + Math.max(z, -0.999));
-  return [k * (v[0] * cos(az) - v[1] * sin(az)), k * v[2], z];
-}
-export const azOf = (v) => norm(Math.atan2(v[0], v[1]) / D);
-export const altOf = (v) => Math.asin(clamp(v[2], -1, 1)) / D;
-/** Reloj de pared + minutos, sobre el calendario. */
-export function addMin(at, min) {
-  const [y, m, d] = at.date.split("-").map(Number), [h, i] = at.time.split(":").map(Number);
-  const t = new Date(0);
-  t.setUTCFullYear(y, m - 1, d); t.setUTCHours(h, i + Math.round(min), 0, 0);
-  const p = (n, w = 2) => String(n).padStart(w, "0");
-  return { date: `${p(t.getUTCFullYear(), 4)}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`, time: `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}` };
-}
+import { D, norm, sin, cos, clamp, lerp, ease, dot, mul, angDiff, decOf, SIDEREAL, obliquity, armcOf, mcOf, toLocal, eqToLocal, ascOf, semiArc, houseSystem, houseCusps, houseLines, blendCam, orbitCam, chartCam, followCam, lookProject, azOf, altOf, addMin } from "./cielo3d-geo.js";
+import { STARS, GROUPS } from "./stars.js";
+import { whatsUp, pointOf } from "./cielo-ahora.js";
 
 // ---------- textos -----------------------------------------------------------------------------
 const INFO = {
@@ -180,7 +44,8 @@ const SYS_NAME = { P: "Placidus", K: "Koch", O: "Porfirio", R: "Regiomontano", C
 const ANGLES = ["asc", "mc", "dsc", "ic"];
 const LABEL = { asc: "Asc", mc: "MC", dsc: "Dsc", ic: "IC" };
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const STORE = "carta:sky3d";
+const STORE = "carta:sky3d", HERE = "carta:here";
+const DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const DIRS = [["N", 0, "Norte"], ["E", 90, "Este"], ["S", 180, "Sur"], ["O", 270, "Oeste"]];
 const ROSE = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO" };
 // color del cielo según la altura del Sol: [altura, arriba, junto al horizonte]
@@ -196,13 +61,21 @@ const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
  * hooks: get() → { chart, at: {date, time}, birth: {date, time}, place, wheel (el <svg>) }
  *        fetchAt(at) → carta calculada por el motor a esa hora (sin tocar la que está abierta)
  *        commit(at) → deja la carta abierta en esa hora («Mover la hora») y espera a que se redibuje
+ *        fetchUTC(Date) → carta de ese instante en Greenwich (para «Ahora»: el lugar de quien mira no se manda)
+ *        nearest(lat, lon) → nombre de una ciudad cercana, o ""
  *        onToggle(abierto)
  */
-export function createSky3d(box, hooks) {
+/* `home`: la misma vista «Horizonte» en el cuadro «Cielo de hoy» de Inicio: siempre «Ahora», sin esfera, capas ni guías, y sin
+   necesitar una carta abierta (get() da el lugar de reserva en chart.input). Se maneja con startNow() y stopNow(). */
+export function createSky3d(box, hooks, { home: mini = false } = {}) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
-  const on = Object.fromEntries(LAYERS.map((k) => [k, saved.layers?.[k] ?? ["ecliptic", "horizon", "meridian", "planets"].includes(k)]));
+  const on = Object.fromEntries(LAYERS.map((k) => [k, (mini ? k === "meridian" ? false : undefined : saved.layers?.[k]) ?? ["ecliptic", "horizon", "meridian", "planets"].includes(k)]));
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   let painted = 0, drag = null;
+  // «Ahora»: el cielo de este momento donde está quien mira. `live`: la hora corre sola (hasta que se la mueve a mano)
+  let epoch = "birth", live = false, here = null, starsNow = [];
+  const readHere = () => { try { const h = JSON.parse(localStorage.getItem(HERE)); if (Number.isFinite(h?.lat) && Number.isFinite(h?.lon)) here = h; } catch { /* sin lugar guardado */ } };
+  readHere();
   let open = false, busy = false, raf = 0, dirty = false, last = 0;
   let base = null, t = 0, lat = 0, latTo = null, home = 0, geoLon = 0, eps = 23.44;     // t = minutos desde el último cálculo
   let play = 0, settle = 0, seq = 0, sel = null, m = 0, veil = 1, target = null;          // m: 0 = esfera … 1 = carta
@@ -212,7 +85,7 @@ export function createSky3d(box, hooks) {
   let followOn = saved.follow === true, follow = followOn ? 1 : 0, tilt = { x: 0, y: 0 };
   let hits = [], pal = null, earthImg = null, land = false;
 
-  box.innerHTML = `
+  const html = `
     <canvas class="s3-cv" role="img" aria-label="Esfera del cielo"></canvas>
     <div class="s3-main">
       <div class="s3-view"><div class="s3-top"><div class="s3-seg" role="group" aria-label="Vista"><button type="button" data-view="sphere">Esfera</button><button type="button" data-view="horizon">Horizonte</button></div>
@@ -229,9 +102,12 @@ export function createSky3d(box, hooks) {
     <aside class="s3-panel" aria-label="Cielo 3D">
       <header><div><h3 class="s3-place"></h3><p class="s3-when"></p></div>
         <button type="button" class="s3-ib s3-x" aria-label="Cerrar Cielo 3D" title="Volver a la carta">${ic('<path d="M6 6l12 12M18 6 6 18"/>')}</button></header>
+      <div class="s3-seg s3-epoch" role="group" aria-label="Qué cielo"><button type="button" data-epoch="birth">Nacimiento</button><button type="button" data-epoch="now">Ahora</button></div>
+      <p class="s3-loc" role="status" hidden></p>
       <button type="button" class="s3-reset" hidden></button>
-      <div class="s3-tabs" role="tablist"><button type="button" role="tab" id="s3tab-capas" aria-controls="s3-capas" aria-selected="true">Capas</button><button type="button" role="tab" id="s3tab-ang" aria-controls="s3-ang" aria-selected="false" tabindex="-1">Ángulos</button><button type="button" role="tab" id="s3tab-guia" aria-controls="s3-guia" aria-selected="false" tabindex="-1">Guía</button></div>
+      <div class="s3-tabs" role="tablist"><button type="button" role="tab" id="s3tab-ver" aria-controls="s3-ver" aria-selected="false" tabindex="-1" hidden>Qué se ve</button><button type="button" role="tab" id="s3tab-capas" aria-controls="s3-capas" aria-selected="true">Capas</button><button type="button" role="tab" id="s3tab-ang" aria-controls="s3-ang" aria-selected="false" tabindex="-1">Ángulos</button><button type="button" role="tab" id="s3tab-guia" aria-controls="s3-guia" aria-selected="false" tabindex="-1">Guía</button></div>
       <div class="s3-scroll">
+        <div id="s3-ver" role="tabpanel" aria-labelledby="s3tab-ver" hidden></div>
         <div id="s3-capas" role="tabpanel" aria-labelledby="s3tab-capas">${LAYERS.map((k) => `<div class="s3-row"><button type="button" class="s3-name" data-sel="${k}" aria-pressed="false"><i class="s3-k s3-k-${k}"></i>${INFO[k][0]}</button><button type="button" class="s3-sw" role="switch" data-layer="${k}" aria-label="Mostrar: ${INFO[k][0]}"></button></div>`).join("")}</div>
         <div id="s3-ang" role="tabpanel" aria-labelledby="s3tab-ang" hidden>${ANGLES.map((k) => `<div class="s3-row"><button type="button" class="s3-name" data-sel="${k}" aria-pressed="false">${INFO[k][0]}</button><span class="s3-val" data-val="${k}"></span></div>`).join("")}</div>
         <div id="s3-guia" role="tabpanel" aria-labelledby="s3tab-guia" hidden><div class="s3-guides" role="group" aria-label="Elegir la guía"><button type="button" data-guide="asc">El Ascendente</button><button type="button" data-guide="houses">Las casas</button></div><p class="s3-count"></p><h4></h4><p class="s3-gtext" aria-live="polite"></p><p class="s3-gfact" aria-live="polite"></p>
@@ -244,9 +120,10 @@ export function createSky3d(box, hooks) {
       </div>
       <button type="button" class="s3-chart">Ver carta natal <span aria-hidden="true">→</span></button>
     </aside>`;
+  box.innerHTML = mini ? html.replace(/ (id|for|aria-controls|aria-labelledby)="s3/g, ' $1="h3') : html;         // (sin repetir los id de la otra)
   // vista: 0 = la esfera desde afuera … 1 = desde el lugar; `look`: hacia dónde se mira, cuánto se levanta la vista y el zoom
   let view = "sphere", dive = 0, look = { az: 90, up: 0, zoom: 1 }, lookTo = null, guide = -1, guideT = 0, guideRun = 0, guideId = "asc", track = null, hadHouses = false;
-  const q = (s) => box.querySelector(s), qa = (s) => [...box.querySelectorAll(s)];
+  const q = (s) => box.querySelector(mini ? s.replaceAll("#s3", "#h3") : s), qa = (s) => [...box.querySelectorAll(s)];
   const cv = q(".s3-cv"), g = cv.getContext("2d"), timeIn = q(".s3-time"), latIn = q("#s3lat");
   const IC_PLAY = ic('<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>'), IC_BACK = ic('<path d="M16 5.5v13L5.5 12Z" fill="currentColor"/>'), IC_PAUSE = ic('<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>');
 
@@ -257,10 +134,17 @@ export function createSky3d(box, hooks) {
     eps = obliquity(chart.time.jd);
     base = { chart, at: { ...when }, armc: armcOf(chart.angles.mc, eps) };
     const sp = spreadRing(chart.bodies.map((b) => ({ id: b.id, lon: b.lon })), 7);
+    if (epoch === "now") base.armc = norm(base.armc + geoLon);        // el motor dio el cielo de Greenwich: se gira hasta acá
+    const shift = (chart.time.jd - 2451545) / 365.25 * 0.0139697;      // precesión desde J2000
+    starsNow = [...STARS, ...GROUPS].map((st) => {
+      const x = cos(st.dec) * cos(st.ra), y = cos(st.dec) * sin(st.ra), z = sin(st.dec), y1 = y * cos(23.4393) + z * sin(23.4393), z1 = z * cos(23.4393) - y * sin(23.4393);
+      const X = x * cos(shift) - y1 * sin(shift), Y = x * sin(shift) + y1 * cos(shift);
+      return { v: [X, Y * cos(eps) - z1 * sin(eps), Y * sin(eps) + z1 * cos(eps)], mag: st.mag ?? 9, name: st.name, group: st.mag === undefined };
+    });
     base.off = Object.fromEntries(chart.bodies.map((b) => [b.id, angDiff(sp[b.id], b.lon)]));
   }
   function sky() {
-    const armc = armcNow(), exact = Math.abs(t) < 0.5 && Math.abs(lat - home) < 0.01;
+    const armc = armcNow(), exact = epoch === "birth" && Math.abs(t) < 0.5 && Math.abs(lat - home) < 0.01;
     const asc = exact ? base.chart.angles.asc : ascOf(armc, lat, eps), mc = exact ? base.chart.angles.mc : mcOf(armc, eps);
     const own = base.chart.houses.system, sys = houseSystem(guideId === "houses" && guide >= 0 ? "P" : own, lat);
     const cusps = exact && sys === own ? base.chart.houses.cusps : houseCusps(sys, armc, lat, eps);
@@ -274,6 +158,8 @@ export function createSky3d(box, hooks) {
     return linesNow;
   }
   const houseMid = (k, i) => k.cusps[i] + (norm(k.cusps[(i + 1) % 12] - k.cusps[i]) || 360) / 2;
+  const dateOf = (w) => { const [y, mo, d] = w.date.split("-").map(Number), [h, i] = w.time.split(":").map(Number); return new Date(y, mo - 1, d, h, i); };
+  const wallOf = (d) => { const p = (n) => String(n).padStart(2, "0"); return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` }; };
   /** Al soltar la hora: las posiciones exactas del motor (mientras se mueve, los planetas avanzan con su velocidad). */
   function settleSoon() {
     clearTimeout(settle);
@@ -282,7 +168,7 @@ export function createSky3d(box, hooks) {
       if (!open || play || guide === 1 || Math.round(t) === 0) return;
       const when = at();
       try {
-        const c = await hooks.fetchAt(when);
+        const c = await (epoch === "now" ? hooks.fetchUTC(dateOf(when)) : hooks.fetchAt(when));
         if (my !== seq || !open || play) return;
         const now = Math.round(t), was = base.at;
         setBase(c, when);
@@ -339,7 +225,6 @@ export function createSky3d(box, hooks) {
     g.strokeStyle = g.fillStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = "round";
     g.stroke(p.line); g.fill(p.fill); g.restore();
   }
-  const stars = (() => { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return Array.from({ length: 170 }, () => { const z = r() * 2 - 1, a = r() * 360, c = Math.sqrt(1 - z * z); return [c * cos(a), c * sin(a), z, 0.5 + r() * 0.9]; }); })();
 
   /**
    * La Tierra, punto por punto, con el lugar arriba (quien mira está parado sobre ella) y la luz del Sol. El mapa y las normales
@@ -390,7 +275,7 @@ export function createSky3d(box, hooks) {
     if (spot) return spot;
     const b = box.getBoundingClientRect(), v = q(".s3-view").getBoundingClientRect();
     const mn = q(".s3-main").getBoundingClientRect();
-    return spot = { VW: mn.width, VH: mn.height, horizon: v.top - b.top + v.height * 0.76, W: box.clientWidth, H: box.clientHeight, x: v.left - b.left + v.width / 2, y: v.top - b.top + v.height / 2 + 2, S: Math.max(70, Math.min(v.width - 84, v.height - 70) / 2) };
+    return spot = { VW: mn.width, VH: mn.height, horizon: v.top - b.top + v.height * (mini ? 0.88 : 0.76), W: box.clientWidth, H: mini ? mn.height : box.clientHeight, x: v.left - b.left + v.width / 2, y: v.top - b.top + v.height / 2 + 2, S: Math.max(70, Math.min(v.width - 84, v.height - 70) / 2) };
   }
   /** Dónde está la rueda en la pantalla (con el zoom y el tamaño que tenga): centro y radio del zodíaco. */
   function wheelAt() {
@@ -402,7 +287,7 @@ export function createSky3d(box, hooks) {
     if (!base) return;
     const P0 = place(), { W, H } = P0, dpr = Math.min(2, devicePixelRatio || 1);
     if (!W) { spot = null; return; }
-    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); if (mini) cv.style.height = `${H}px`; }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
     g.fillStyle = css3(pal.bg); g.fillRect(0, 0, W, H);
     if (dive >= 0.5) { drawHorizon(P0, W, H); return; }
@@ -421,10 +306,11 @@ export function createSky3d(box, hooks) {
     const items = [];                                     // { n: mitad cercana, z, f }
     const add = (v, f, dz = 0) => items.push({ n: v[2] * near >= 0, z: dot(v, M[2]) + dz, f });
 
-    // estrellas (de adorno: no son las reales, pero giran con el cielo)
-    if (pal.dark && local > 0) for (const s of stars) {
-      const v = mul(eqToLocal(s[0], s[1], s[2], k.armc, lat), 2.6), p = pr(v);
-      if (p[2] < 0.2) { g.globalAlpha = 0.5 * local * s[3]; g.fillStyle = "#CFE2F5"; g.fillRect(p[0], p[1], s[3] * 1.5, s[3] * 1.5); }
+    // las estrellas más brillantes, en su lugar real
+    if (pal.dark && local > 0) for (const st of starsNow) {
+      if (st.mag > 3.4) continue;
+      const p = pr(mul(eqToLocal(...st.v, k.armc, lat), 2.6)), r = clamp(2.5 - st.mag * 0.42, 0.9, 3);
+      if (p[2] < 0.2) { g.globalAlpha = local * clamp(0.85 - st.mag * 0.13, 0.3, 0.9); g.fillStyle = "#CFE2F5"; g.fillRect(p[0] - r / 2, p[1] - r / 2, r, r); }
     }
     g.globalAlpha = 1;
     // un círculo del cielo, en cuatro trazos (adelante o atrás, arriba o abajo del horizonte); lo de abajo, punteado
@@ -621,8 +507,16 @@ export function createSky3d(box, hooks) {
       gr.addColorStop(0, `rgba(255,196,128,${0.62 * glow})`); gr.addColorStop(0.45, `rgba(240,140,110,${0.26 * glow})`); gr.addColorStop(1, "rgba(240,140,110,0)");
       g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
     }
-    const night = clamp((-h - 5) / 9, 0, 1);              // estrellas (de adorno): solo cuando está oscuro
-    if (night > 0) { g.fillStyle = "#DCEBFA"; for (const st of stars) { const v = eqToLocal(st[0], st[1], st[2], k.armc, lat), p = pr(v); if (v[2] > 0.02 && inView(p, 0)) { g.globalAlpha = night * 0.75 * st[3]; g.beginPath(); g.arc(p[0], p[1], st[3] * 0.95, 0, 7); g.fill(); } } }
+    const night = clamp((-h - 4) / 9, 0, 1), starNames = [];      // las estrellas reales: van apareciendo a medida que oscurece
+    if (night > 0) {
+      g.fillStyle = "#E6F0FB";
+      for (const st of starsNow) {
+        const v = eqToLocal(...st.v, k.armc, lat); if (v[2] < 0.015) continue;
+        const p = pr(v); if (!inView(p, 0)) continue;
+        if (!st.group) { const r = clamp(2.5 - st.mag * 0.45, 0.65, 3); g.globalAlpha = night * clamp(1.05 - st.mag * 0.15, 0.35, 1); g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); }
+        if (st.name && night > 0.5) starNames.push([st.name, p[0], p[1] + (st.group ? 26 : 13), "#B9CEE6", 0.65 * night * (sel ? 0.6 : 1)]);
+      }
+    }
     // suelo
     const ground = mix(low, [9, 15, 22], 0.84), gg = g.createLinearGradient(0, y0, 0, y0 + 0.6 * s);
     gg.addColorStop(0, css3(ground)); gg.addColorStop(1, css3(mix(ground, [4, 8, 13], 0.7)));
@@ -660,6 +554,7 @@ export function createSky3d(box, hooks) {
     const free = (x, y, w, h2) => { const r = [x - w / 2, y - h2 / 2, x + w / 2, y + h2 / 2]; if (used.some((o) => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1])) return false; used.push(r); return true; };
     const name = (t2, x, y, color, al) => { g.font = `500 12.5px ${pal.font}`; if (free(x, y, g.measureText(t2).width + 4, 14)) text(t2, x, y, 12.5, color, al); };
     for (const id of ANGLES) {
+      if (epoch === "now" && sel !== id) continue;            // (en «Ahora», el cartel de un ángulo sale solo si se lo elige)
       const v = ecl(k[id]), p = pr(v); if (!inView(p)) continue;
       const t2 = `${LABEL[id]} · ${SIGNS[split(k[id]).sign]} ${fmtPos(k[id])}`; g.font = `600 13.5px ${pal.font}`;
       const w = g.measureText(t2).width + 22, bx = clamp(p[0] - w / 2, 6, VW - w - 6), down = p[1] < 96, by = down ? p[1] + 22 : p[1] - 58;
@@ -707,12 +602,15 @@ export function createSky3d(box, hooks) {
       const v = ecl(b.lon + (Math.abs(base.off[b.id]) > 0.01 ? base.off[b.id] * clamp(26 / deg / 7, 0, 1) : 0), b.blat || 0), p = pr(v); if (!inView(p)) continue;
       const r = (b.id === "sun" ? 16 : 13) * clamp(deg / 7, 0.72, 1), al = dim("planets", b.id, ...(b.id === "sun" ? ["sunpath"] : [])) * (v[2] < 0 ? 0.62 : 1);
       if (b.id === "sun") { const gr = g.createRadialGradient(p[0], p[1], r, p[0], p[1], r * 3); gr.addColorStop(0, "rgba(255,214,130,.55)"); gr.addColorStop(1, "rgba(255,214,130,0)"); g.globalAlpha = al; g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r * 3, 0, 7); g.fill(); }
-      g.globalAlpha = al; g.fillStyle = pal.body[b.id][0]; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill();
-      if (BODY_SVG[b.id]) glyph(BODY_SVG[b.id], p[0], p[1], r * 1.32, pal.body[b.id][1], 2);
+      if (b.id === "moon" && epoch === "now") { const w = [0, 1, 2].map((i) => v[i] + sv[i] * 0.04); moonDisc(p, pr(mul(w, 1 / Math.hypot(...w))), dot(v, sv), r * 1.15, al); }
+      else {
+        g.globalAlpha = al; g.fillStyle = pal.body[b.id][0]; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill();
+        if (BODY_SVG[b.id]) glyph(BODY_SVG[b.id], p[0], p[1], r * 1.32, pal.body[b.id][1], 2);
+      }
       name(BODY[b.id].name, p[0], p[1] - r - 10, LIGHT, al);
       pick.push({ id: b.id, x: p[0], y: p[1], r: 18 });
     }
-    for (const n of signNames) name(...n);
+    for (const n of [...signNames, ...starNames]) name(...n);
     if (track !== null) {
       const p = pr(ecl(track));
       if (inView(p)) { g.globalAlpha = 1; g.fillStyle = HOUSE; g.strokeStyle = "#0A1626"; g.lineWidth = 2.5; g.beginPath(); g.arc(p[0], p[1], 10, 0, 7); g.fill(); g.stroke(); }
@@ -732,6 +630,13 @@ export function createSky3d(box, hooks) {
     if (dive < 1) { g.globalAlpha = clamp((1 - dive) * 2, 0, 1); g.fillStyle = css3(top); g.fillRect(0, 0, VW, VH); }
     g.restore(); g.globalAlpha = 1;
     hits = dive === 1 ? pick : [];
+  }
+  /** La Luna con su fase: la parte iluminada mira hacia el Sol (`to`: un punto un poco más cerca de él; `c`: coseno de la distancia). */
+  function moonDisc(p, to, c, r, al) {
+    g.save(); g.translate(p[0], p[1]); g.rotate(Math.atan2(to[1] - p[1], to[0] - p[0])); g.globalAlpha = al;
+    g.fillStyle = "#3B4757"; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+    g.fillStyle = "#F4EFD9"; g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); g.ellipse(0, 0, r * Math.abs(c), r, 0, Math.PI / 2, -Math.PI / 2, c > 0); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(244,239,217,.6)"; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); g.restore();
   }
   /** Mira hacia un punto del cielo (longitud eclíptica) o un acimut, girando por el lado más corto y levantando la vista si hace falta. */
   function lookAt(az, alt = 0) {
@@ -757,6 +662,104 @@ export function createSky3d(box, hooks) {
     q(".s3-rose").hidden = view !== "horizon"; q(".s3-follow").hidden = view === "horizon";
     cv.setAttribute("aria-label", view === "horizon" ? "El cielo visto desde el lugar" : "Esfera del cielo");
   }
+
+  // ---------- «Ahora» ----------
+  const clockIn = (min) => { const w = addMin(at(), min); return `${w.time}${w.date !== at().date && +w.time.slice(0, 2) >= 4 ? " (mañana)" : ""}`; };
+  function paintSee() {
+    const k = sky(), w = whatsUp(k.bodies, { armc: k.armc, lat, eps });
+    const row = (p, txt) => `<div class="s3-row"><button type="button" class="s3-name" data-see="${p.id}" aria-pressed="${sel === p.id}"><i class="s3-dot" style="background:${pal.body[p.id][0]}"></i>${BODY[p.id].name}</button><span class="s3-val s3-dim">${txt}</span></div>`;
+    const where = (p) => (p.alt > 80 ? "casi sobre tu cabeza" : `${pointOf(p.az)}, a ${Math.max(1, Math.round(p.alt))}°${p.alt < 8 ? " (muy bajo)" : ""}`);
+    const part = (h, list, fn) => (list.length ? `${mini ? "<div>" : ""}<h4>${h}</h4>${list.map((p) => row(p, fn(p))).join("")}${mini ? "</div>" : ""}` : "");
+    let html = mini ? "" : (w.seen.length ? part(w.day ? "Ahora, de día" : "A simple vista", w.seen, where) : `<h4>A simple vista</h4><p class="s3-none">${w.sunAlt > -10 ? "Todavía hay luz para ver los planetas." : "Ahora no hay ningún planeta arriba que se vea sin ayuda."}</p>`) +
+      part(w.day ? "Arriba, pero la luz del Sol los tapa" : "Arriba, pero difíciles de ver", w.lost, (p) => (p.near ? "muy cerca del Sol" : where(p))) + part("Con telescopio", w.scope, where) + part("Salen más tarde", w.later, (p) => clockIn(p.rise));
+    if (mini) html = part(w.day ? "Ahora, de día" : "A simple vista", w.seen, where) + (w.seen.length ? "" : `<div><h4>A simple vista</h4><p class="s3-none">${w.sunAlt > -10 ? "Todavía hay luz para ver los planetas." : "Ahora no hay ningún planeta arriba que se vea sin ayuda."}</p></div>`) + part("Salen más tarde", w.later, (p) => clockIn(p.rise));
+    const el = q("#s3-ver");
+    if (seeHTML !== html) { const f = document.activeElement?.dataset?.see; seeHTML = html; el.innerHTML = html; if (f) el.querySelector(`[data-see="${f}"]`)?.focus({ preventScroll: true }); }
+  }
+  let seeHTML = "";
+  function placeText(msg, btn) { const el = q(".s3-loc"); el.hidden = false; el.textContent = msg + " "; if (btn) { const b = document.createElement("button"); b.type = "button"; b.textContent = btn; b.addEventListener("click", askPlace); el.append(b); } }
+  const spotNow = () => here || { lat: hooks.get().chart.input.lat, lon: hooks.get().chart.input.lon };
+  /** Pide la ubicación al navegador. Se guarda solo acá (localStorage), redondeada a ~1 km, y no se manda al servidor. */
+  function askPlace() {
+    const city = (hooks.get().place || "el lugar de la carta").split(",")[0], other = here ? "Se usa tu última ubicación." : `Mientras tanto, el cielo de ${city}.`;
+    if (!navigator.geolocation || !isSecureContext) { placeText(`Este navegador no puede dar la ubicación en esta dirección. ${here ? other : `Se muestra el cielo de ${city}.`}`); return; }
+    placeText(`Pidiendo tu ubicación… ${other}`);
+    navigator.geolocation.getCurrentPosition((p) => {
+      const c = { lat: Math.round(p.coords.latitude * 100) / 100, lon: Math.round(p.coords.longitude * 100) / 100 };
+      const from = spotNow(), moved = Math.abs(c.lat - from.lat) > 0.05 || Math.abs(c.lon - from.lon) > 0.05;
+      here = c; try { localStorage.setItem(HERE, JSON.stringify(c)); } catch { /* sin lugar: se vuelve a pedir */ }
+      if (!open || epoch !== "now") return;
+      placeText("Tu ubicación queda en este navegador.", "Actualizar");
+      base.armc = norm(base.armc - geoLon + c.lon); geoLon = c.lon; home = lat = c.lat;
+      if (moved) aimNow();
+      paint(); need();
+    }, (e) => { if (open && epoch === "now") placeText(e.code === 1 ? `Sin permiso para usar la ubicación. ${here ? "Se usa la última que diste." : `Se muestra el cielo de ${city}.`} Podés darlo en los permisos del sitio.` : `No se pudo obtener la ubicación. ${here ? other : `Se muestra el cielo de ${city}.`}`, "Volver a intentar"); },
+    { maximumAge: 600000, timeout: 12000 });
+  }
+  /** Mira hacia lo más interesante: de día, el Sol; de noche, la Luna o el planeta más brillante a la vista; si no hay, hacia donde pasa el zodíaco. */
+  async function askQuietly() {
+    if (here) {
+      let st = ""; try { st = (await navigator.permissions.query({ name: "geolocation" })).state; } catch { /* el navegador no lo dice */ }
+      if (!open) return;
+      if (st !== "granted") { placeText("Con tu última ubicación.", "Actualizar"); return; }
+    }
+    askPlace();
+  }
+  /** Inicio: prende el cielo de ahora en su cuadro (o lo retoma donde estaba). */
+  async function startNow() {
+    if (open) return;
+    open = true; live = true; spot = null; view = "horizon"; dive = 1; m = 0; veil = 1; play = 0; epoch = "now"; const was = here; readHere();
+    paintView(); paintPlay(); colors();
+    const my = ++nowRun, when = wallOf(new Date());
+    if (!base || Math.abs(sinceBase()) > 30) {
+      let c;
+      try { c = await hooks.fetchUTC(dateOf(when)); } catch { if (my === nowRun) { open = false; box.classList.add("s3-failed"); hooks.onError?.(); } return; }
+      if (my !== nowRun || !open) return;
+      base = null; geoLon = spotNow().lon; setBase(c, when);
+    } else base.armc = norm(base.armc - geoLon + spotNow().lon);
+    const first = !box.classList.contains("s3-on"), s2 = spotNow();
+    geoLon = s2.lon; home = lat = s2.lat; latTo = null; t = sinceBase();
+    box.classList.add("s3-on"); box.classList.remove("s3-failed"); q("#s3-ver").hidden = false;
+    paintSel(); paint();
+    if (first || was !== here) { aimNow(); if (lookTo) { look = { ...look, ...lookTo }; lookTo = null; } }
+    need(); askQuietly();
+  }
+  function stopNow() { if (!open) return; open = false; nowRun++; play = 0; lookTo = null; sel = null; clearTimeout(settle); seq++; cancelAnimationFrame(raf); raf = 0; }
+  function aimNow() {
+    if (view !== "horizon") return;
+    const k = sky(), w = whatsUp(k.bodies, { armc: k.armc, lat, eps });
+    const id = w.day ? "sun" : ["moon", "venus", "jupiter", "saturn", "mars", "mercury"].find((x) => w.seen.some((p) => p.id === x));
+    const p = w.seen.find((x) => x.id === id);
+    look.zoom = p && p.alt > 42 ? Math.max(0.5, fieldOf(place()) / maxOf(place())) : 1;      // si está muy alto, se aleja para no perder el horizonte
+    if (id) lookAtPoint(id); else lookAt(lat < 0 ? 0 : 180);
+  }
+  const sinceBase = () => (Date.now() - dateOf(base.at).getTime()) / 60000;
+  let nowRun = 0;
+  async function goNow() {
+    if (busy || epoch === "now") return;
+    if (guide >= 0) endGuide();
+    if (play) setPlay(0);
+    readHere();
+    const my = ++nowRun, when = wallOf(new Date());
+    let c;
+    try { c = await hooks.fetchUTC(dateOf(when)); } catch { placeText("No se pudo calcular el cielo de ahora. Fijate si la app sigue conectada."); return; }
+    if (my !== nowRun || !open || busy) return;
+    clearTimeout(settle); seq++;
+    const s2 = spotNow(); epoch = "now"; live = true; sel = null; home = lat = s2.lat; geoLon = s2.lon; latTo = null;
+    setBase(c, when); t = sinceBase();
+    paintSel(); paintEpoch(); selectTab(q("#s3tab-ver")); paint(); need(); askPlace();
+    if (view !== "horizon") await setView("horizon");
+    if (open && epoch === "now") aimNow();
+  }
+  /** Vuelve al cielo de la carta. */
+  function goBirth() { if (play) setPlay(0); sel = null; reload(); selectTab(q("#s3tab-capas")); paintSel(); paint(); need(); }
+  function paintEpoch() {
+    const now = epoch === "now";
+    qa("[data-epoch]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.epoch === epoch)));
+    q("#s3tab-ver").hidden = !now; q("#s3tab-guia").hidden = now; q(".s3-lat").classList.toggle("s3-off", now);
+    if (!now) q(".s3-loc").hidden = true;
+  }
+  setInterval(() => { if (open && epoch === "now" && live && !play && !busy && !document.hidden) { t = sinceBase(); need(); if (Math.abs(t) > 30) settleSoon(); } }, 10000);
 
   // ---------- guía: ¿qué es el Ascendente? ----------
   const GUIDES = {
@@ -838,14 +841,16 @@ export function createSky3d(box, hooks) {
   function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
   function paint() {
     const k = sky(), w = at(), h = hooks.get(), [y, mo, d] = w.date.split("-").map(Number);
-    setText(q(".s3-place"), (h.place || "Lugar de nacimiento").split(",")[0]);
-    setText(q(".s3-when"), `${d} ${MES[mo - 1]} ${y} · ${w.time}`);
+    const now = epoch === "now";
+    if (now) { const n = here && hooks.nearest(here.lat, here.lon); setText(q(".s3-place"), here ? (n ? `Cerca de ${n}` : "Tu ubicación") : (h.place || "Lugar de la carta").split(",")[0]); if (mini) q(".s3-info").hidden = !sel; if (!q("#s3-ver").hidden) paintSee(); }
+    else setText(q(".s3-place"), (h.place || "Lugar de nacimiento").split(",")[0]);
+    setText(q(".s3-when"), now ? `${DIA[dateOf(w).getDay()]} ${d} ${MES[mo - 1]} · ${w.time}` : `${d} ${MES[mo - 1]} ${y} · ${w.time}`);
     setText(q(".s3-clock"), w.time);
     const [hh, mi] = w.time.split(":").map(Number);
     if (+timeIn.value !== hh * 60 + mi) timeIn.value = hh * 60 + mi;
     timeIn.setAttribute("aria-valuetext", w.time);
-    const moved = w.date !== h.birth.date || w.time !== h.birth.time, r = q(".s3-reset");
-    r.hidden = !moved; if (moved) setText(r, `Volver a las ${h.birth.time}`);
+    const moved = now ? !live : w.date !== h.birth.date || w.time !== h.birth.time, r = q(".s3-reset");
+    r.hidden = !moved; if (moved) setText(r, now ? "Volver a ahora" : `Volver a las ${h.birth.time}`);
     setText(q(".s3-latv"), latText(lat)); if (Math.abs(+latIn.value - lat) > 0.049) latIn.value = lat;
     latIn.setAttribute("aria-valuetext", latText(lat));
     q(".s3-explore").hidden = Math.abs(lat - home) < 0.06;
@@ -872,7 +877,7 @@ export function createSky3d(box, hooks) {
   const select = (id) => { sel = sel === id ? null : id; if (sel && view === "horizon") lookAtPoint(sel); if (sel in on && !on[sel]) { on[sel] = true; paintLayers(); } paintSel(); need(); };
   function selectTab(b) {
     for (const x of qa("[role=tab]")) { const a = x === b; x.setAttribute("aria-selected", String(a)); x.tabIndex = a ? 0 : -1; q(`#${x.getAttribute("aria-controls")}`).hidden = !a; }
-    const g2 = b.id === "s3tab-guia"; q(".s3-info").hidden = q(".s3-lat").hidden = q(".s3-asc").hidden = g2;
+    const g2 = b.id === "s3tab-guia"; q(".s3-info").hidden = q(".s3-lat").hidden = q(".s3-asc").hidden = g2 || b.id === "s3tab-ver"; if (b.id === "s3tab-ver") paintSee();
     if (g2) { if (guide < 0) startGuide("asc", 0); } else endGuide();
   }
 
@@ -903,7 +908,7 @@ export function createSky3d(box, hooks) {
     }
     if (play || lookTo || latTo !== null || follow !== goal) raf = requestAnimationFrame(frame);
   }
-  function setPlay(p) { if (guide === 1) guideT = t; play = play === p ? 0 : p; paintPlay(); if (play) { clearTimeout(settle); seq++; need(); } else { need(); settleSoon(); } }
+  function setPlay(p) { live = false; if (guide === 1) guideT = t; play = play === p ? 0 : p; paintPlay(); if (play) { clearTimeout(settle); seq++; need(); } else { need(); settleSoon(); } }
   function goLat(v) { if (still()) { lat = v; latTo = null; } else latTo = v; need(); }
   /** Anima de `a` a `b` durante `dur` ms (o salta, si se pidió menos movimiento). */
   const tween = (a, b, dur, fn) => new Promise((ok) => {
@@ -923,7 +928,7 @@ export function createSky3d(box, hooks) {
   // ---------- abrir y cerrar ----------
   function reload() {
     const h = hooks.get();
-    seq++; clearTimeout(settle);
+    seq++; clearTimeout(settle); nowRun++; epoch = "birth"; live = false; paintEpoch();
     home = lat = h.chart.input.lat; geoLon = h.chart.input.lon; latTo = null; t = 0;
     setBase(h.chart, h.at); colors();
     const city = (h.place || "").split(",")[0] || "Nacimiento";
@@ -950,6 +955,7 @@ export function createSky3d(box, hooks) {
     busy = true; play = 0; paintPlay(); clearTimeout(settle); seq++; sel = null; latTo = lookTo = null; paintSel();
     try {
       if (dive > 0) { view = "sphere"; paintView(); await tween(dive, 0, 1000, (v) => { dive = v; }); dive = 0; }
+      if (epoch === "now") { reload(); selectTab(q("#s3tab-capas")); paint(); draw(); }
       if (Math.abs(lat - home) > 0.01) await tween(lat, home, 700, (v) => { lat = v; paint(); });
       lat = home;
       const now = at(), h = hooks.get();
@@ -972,17 +978,17 @@ export function createSky3d(box, hooks) {
 
   // ---------- eventos ----------
   qa("[data-play]").forEach((b) => b.addEventListener("click", () => setPlay(+b.dataset.play)));
-  timeIn.addEventListener("input", () => { const [h, i] = at().time.split(":").map(Number); play = 0; paintPlay(); t = Math.round(t) + (+timeIn.value - (h * 60 + i)); need(); settleSoon(); });
+  timeIn.addEventListener("input", () => { const [h, i] = at().time.split(":").map(Number); play = 0; live = false; paintPlay(); t = Math.round(t) + (+timeIn.value - (h * 60 + i)); need(); settleSoon(); });
   latIn.addEventListener("input", () => { latTo = null; lat = +latIn.value; if (sel === "houses") paintSel(); need(); });
   q(".s3-quick").addEventListener("click", (e) => { const b = e.target.closest("[data-lat]"); if (b) goLat(+b.dataset.lat); });
-  q(".s3-reset").addEventListener("click", () => { play = 0; paintPlay(); t = minutesBetween(base.at, hooks.get().birth); need(); settleSoon(); q(".s3-chart").focus(); });
+  q(".s3-reset").addEventListener("click", () => { play = 0; paintPlay(); if (epoch === "now") { live = true; t = sinceBase(); aimNow(); need(); settleSoon(); return; } t = minutesBetween(base.at, hooks.get().birth); need(); settleSoon(); q(".s3-chart").focus(); });
   q(".s3-chart").addEventListener("click", toChart);
   q(".s3-x").addEventListener("click", toChart);
   qa("[data-layer]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.layer; on[k] = !on[k]; if (!on[k] && sel === k) { sel = null; paintSel(); } paintLayers(); need(); remember(); }));
   q(".s3-follow").addEventListener("click", () => { followOn = !followOn; tilt = { x: 0, y: 0 }; paintFollow(); remember(); need(); });
   qa("[data-sel]").forEach((b) => b.addEventListener("click", () => select(b.dataset.sel)));
-  qa("[role=tab]").forEach((b, i, l) => { b.addEventListener("click", () => selectTab(b)); b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const n = l[(i + (e.key === "ArrowRight" ? 1 : l.length - 1)) % l.length]; selectTab(n); n.focus(); } }); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open && !busy && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.querySelector("#cfgPanel")?.hidden !== false) { e.preventDefault(); toChart(); } });
+  qa("[role=tab]").forEach((b, i, l) => { b.addEventListener("click", () => selectTab(b)); b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { l = qa("[role=tab]:not([hidden])"); i = l.indexOf(b); const n = l[(i + (e.key === "ArrowRight" ? 1 : l.length - 1)) % l.length]; selectTab(n); n.focus(); } }); });
+  document.addEventListener("keydown", (e) => { if (!mini && e.key === "Escape" && open && !busy && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.querySelector("#cfgPanel")?.hidden !== false) { e.preventDefault(); toChart(); } });
   // girar: arrastrar; un toque sin arrastrar elige lo que haya debajo
   const fingers = new Map(); let pinch = 0;               // dos dedos: zoom
   const spread = () => { const [a, b] = [...fingers.values()]; return b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0; };
@@ -1027,19 +1033,21 @@ export function createSky3d(box, hooks) {
     if (still()) { zoomBy(k); return; }
     let left = 10; const f = () => { zoomBy(k ** 0.1); if (--left && open) zoomTo = requestAnimationFrame(f); }; f();
   }
-  cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(Math.exp(-clamp(e.deltaY, -80, 80) * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
+  cv.addEventListener("wheel", (e) => { if (mini && !e.ctrlKey) return; e.preventDefault(); zoomBy(Math.exp(-clamp(e.deltaY, -80, 80) * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
   qa("[data-zoom]").forEach((b) => b.addEventListener("click", () => zoomStep(b.dataset.zoom === "1" ? 1.4 : 1 / 1.4)));
   qa("[data-view]").forEach((b) => b.addEventListener("click", () => { if (guide >= 0 && b.dataset.view !== view) selectTab(q("#s3tab-capas")); setView(b.dataset.view); }));
   qa("[data-az]").forEach((b) => b.addEventListener("click", () => lookAt(+b.dataset.az)));
   qa("[data-g]").forEach((b) => b.addEventListener("click", () => { const n = guide + +b.dataset.g; if (n >= GUIDES[guideId].length) toChart(); else startGuide(guideId, Math.max(0, n)); }));
+  qa("[data-epoch]").forEach((b) => b.addEventListener("click", () => { if (busy) return; if (b.dataset.epoch === "now") goNow(); else if (epoch === "now") goBirth(); }));
+  q("#s3-ver").addEventListener("click", (e) => { const b = e.target.closest("[data-see]"); if (b) { select(b.dataset.see); paintSee(); } });
   qa("[data-guide]").forEach((b) => b.addEventListener("click", () => startGuide(b.dataset.guide, 0)));
-  cv.addEventListener("dblclick", () => { if (view === "horizon") { look.zoom = 1; lookAt(90); return; } cam = { ...HOME_CAM }; zoom = 1; tilt = { x: 0, y: 0 }; need(); });
+  cv.addEventListener("dblclick", () => { if (mini) { aimNow(); need(); return; } if (view === "horizon") { look.zoom = 1; lookAt(90); return; } cam = { ...HOME_CAM }; zoom = 1; tilt = { x: 0, y: 0 }; need(); });
   new ResizeObserver(() => { spot = null; if (open && !busy) need(); }).observe(box);
   new MutationObserver(() => { if (open) requestAnimationFrame(() => { if (open) { colors(); spot = null; need(); } }); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look", "data-tint", "data-font", "style"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (open) { colors(); need(); } });
 
   return {
-    show, toChart, hide, isOpen: () => open,
+    show, toChart, hide, startNow, stopNow, isOpen: () => open,
     /** Se abrió otra carta (o cambió la configuración) con el cielo a la vista. */
     refresh: () => { if (open && !busy) { sel = null; play = 0; if (guide >= 0) endGuide(); selectTab(q("#s3tab-capas")); reload(); paintPlay(); paintSel(); need(); } },
     debug: () => ({ ...sky(), lat, t, m, at: at(), target }),

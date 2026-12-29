@@ -238,6 +238,7 @@ export function initZoom(svg, ctx) {
     /** Después de cada dibujo de la rueda: recupera el zoom (otra carta: vuelve a la rueda entera). */
     apply(chartKey) {
       base = readBase();
+      if (base) svg.dataset.base = base.join(" ");          // print.js: la hoja siempre lleva la rueda entera
       if (!base) return;
       if (chartKey !== key) { key = chartKey; k = 1; cx = base[0] + base[2] / 2; cy = base[1] + base[3] / 2; }
       paint();

@@ -86,13 +86,26 @@ fi
 
 URL="http://127.0.0.1:$PORT"
 
+# En una Mac con chip de Apple, macOS puede arrancar este script como si fuera un programa de Intel (con Rosetta), y todo lo que
+# abra queda igual: la ventana anda a los tirones, sobre todo Cielo 3D. Por eso el navegador se abre a propósito en modo nativo.
+# (sysctl responde 1 en esas Mac aunque el script corra traducido; en una Intel no responde y queda todo como estaba.)
+NATIVO=()
+nativo() {   # nativo "ejecutable": deja en NATIVO cómo abrirlo
+  NATIVO=()
+  if [ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ] && /usr/bin/file "$1" 2>/dev/null | grep -q arm64; then
+    NATIVO=(/usr/bin/arch -arm64)
+  fi
+}
+
 # Ventana propia, sin pestañas ni barra de direcciones, si hay un navegador basado en Chromium.
 # Lleva su propio perfil, así que cerrarla no toca tus otras ventanas de Chrome.
 for nombre in "Google Chrome" "Microsoft Edge" "Brave Browser" "Chromium"; do
   for base in "/Applications" "$HOME/Applications"; do
     bin="$base/$nombre.app/Contents/MacOS/$nombre"
     if [ -x "$bin" ]; then
-      nohup "$bin" --app="$URL" --user-data-dir="$DATA/ventana" \
+      nativo "$bin"
+      echo "Lanzador en $(uname -m); $nombre ${NATIVO[*]:-sin forzar}" >> "$LOG"
+      nohup ${NATIVO[@]+"${NATIVO[@]}"} "$bin" --app="$URL" --user-data-dir="$DATA/ventana" \
         --no-first-run --no-default-browser-check --window-size=1440,920 >/dev/null 2>&1 &
       exit 0
     fi

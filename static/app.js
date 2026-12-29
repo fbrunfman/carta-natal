@@ -3362,9 +3362,18 @@ function paintMode() {
 
 // Cielo 3D (cielo3d.js): no es un modo más, va por encima de la carta natal, que sigue dibujada debajo. La hora es la misma de
 // «Mover la hora»: si se mueve allá, al volver la carta queda en esa hora (y la guardada no cambia).
+const skyUTC = (d) => compute.chart({ name: "", place: "", date: d.toISOString().slice(0, 10), time: d.toISOString().slice(11, 16), lat: 0, lon: 0, tz: "UTC", hsys: birth?.hsys || "P", node: birth?.node, orbs });
+function nearPlace(lat, lon) {
+  let best = "", bd = 45;                          // km
+  for (const p of PLACES) { const d = Math.hypot((p.lat - lat) * 111, (p.lon - lon) * 111 * Math.cos(lat * Math.PI / 180)); if (d < bd) { bd = d; best = p.name; } }
+  return best;
+}
 const sky3d = createSky3d($("#sky3d"), {
   get: () => ({ chart: { ...chart, bodies: chart.bodies }, at: shiftAt || birthAt(), birth: birthAt(), place: birth?.place || "", wheel: $("#wheel") }),
   fetchAt: (at) => fetchNatal({ ...birth, ...at }),
+  // «Ahora»: el cielo de un instante, pedido en Greenwich (el lugar de quien mira se aplica en el navegador y no se manda)
+  fetchUTC: skyUTC,
+  nearest: nearPlace,
   commit: async (at) => {
     const b = birthAt();
     shiftAt = at.date === b.date && at.time === b.time ? null : at;
@@ -3498,7 +3507,7 @@ document.querySelectorAll("#cfgTheme button").forEach((b) => b.addEventListener(
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", paintTheme);
 
 // ---------- imprimir ------------------------------------------------------
-// «Imprimir» abre un cuadro para elegir qué va en la hoja; lo demás está en print.js y en el @media print de style.css.
+// «Imprimir» abre la vista previa de las hojas; todo está en print.js y en el @media print de style.css.
 setupPrint({ root, getMode: () => mode });
 
 // ---------- configuración: estilo, letra, mandala --------------------------
@@ -4010,6 +4019,38 @@ appMenu.querySelectorAll("a").forEach((a) => a.addEventListener("click", (e) => 
 // -- inicio: el cielo de ahora, con la Luna abajo a la izquierda
 const skyState = { sel: null, w: 0, layout: [] };      // sel: el planeta que se tocó
 
+// «Cielo de hoy» se ve de dos formas: el horizonte (el cielo real desde donde estás) o el mapa de los signos. Se recuerda acá.
+const HSKY = "carta:homesky";
+let hsky = "horizon";
+try { if (localStorage.getItem(HSKY) === "map") hsky = "map"; } catch { /* sin almacenamiento: el horizonte */ }
+// los colores de los signos salen de la rueda; como acá puede no haber ninguna carta abierta, se usa una de muestra, sin dibujar
+const homeWheel = Object.assign(document.createElement("div"), { hidden: true, innerHTML: `<svg class="wheel">${["fire", "earth", "air", "water"].map((e) => `<path class="sg sg-${e}"/>`).join("")}</svg>` });
+$("#homeSky3d").after(homeWheel);
+const homeSky = createSky3d($("#homeSky3d"), {
+  // el lugar mientras no haya ubicación: el de la última carta o, si no hay, una ciudad con la hora de este dispositivo
+  get: () => {
+    const tz = moonTz(), c = birth && Number.isFinite(+birth.lat) ? birth : PLACES.find((p) => p.tz === tz);
+    return { chart: { input: { lat: +(c?.lat ?? -34.6), lon: +(c?.lon ?? -58.4167) } }, place: c ? c.place || c.name : "Buenos Aires", wheel: homeWheel };
+  },
+  fetchUTC: skyUTC, nearest: nearPlace, onToggle: () => {},
+  onError: () => { if (page === "home" && hsky === "horizon" && !moon.err) { setTimeout(() => { if (page === "home") paintHsky(); }, 8000); } },
+}, { home: true });
+/** Muestra el horizonte o el mapa, y prende o apaga el horizonte (que se mueve solo). */
+function paintHsky() {
+  const hz = hsky === "horizon" && !moon.err;
+  document.querySelectorAll("#hskyPick button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hsky === hsky)));
+  $("#homeSky3d").hidden = !hz;
+  if (hz) $("#skyWrap").hidden = true;
+  if (hz && page === "home") homeSky.startNow(); else homeSky.stopNow();
+}
+$("#hskyPick").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hsky]");
+  if (!b || b.dataset.hsky === hsky) return;
+  hsky = b.dataset.hsky;
+  try { localStorage.setItem(HSKY, hsky); } catch { /* idem */ }
+  renderHome();
+});
+
 function renderHome() {
   const tz = moonTz();
   try {
@@ -4033,6 +4074,7 @@ function renderHome() {
     retry.addEventListener("click", () => { moon.err = null; renderHome(); loadMoon(); });
     err.append(document.createElement("br"), retry);
   }
+  paintHsky();
   renderHomeCharts();
 }
 
@@ -4149,7 +4191,7 @@ function startHome() {
   clearInterval(moon.timer);
   moon.timer = setInterval(() => { if (!document.hidden) loadMoon(); }, 300000);
 }
-function stopHome() { clearInterval(moon.timer); }
+function stopHome() { clearInterval(moon.timer); homeSky.stopNow(); }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && page === "home" && Date.now() - moon.nowAt > 120000) loadMoon();
 });

@@ -38,9 +38,15 @@ El instalador prepara Python (la primera vez, uno o dos minutos), crea **`Carta 
   (`~/Library/Application Support/Carta natal/venv`) y `ventana` se pueden borrar; `cartas.json` es
   tu archivo de cartas: dejalo si querés conservarlas.
 
-**Alternativa sin instalar nada: «Agregar al Dock» de Safari.** Con la app abierta (por `iniciar.command`)
-en Safari (macOS Sonoma o posterior): Archivo → Agregar al Dock. Queda un ícono con ventana propia, pero ese ícono no inicia el
-servidor: tiene que estar corriendo por otro lado. Por eso la opción de arriba es la recomendada.
+**Alternativa: como web app** (Safari: Archivo → Agregar al Dock; Chrome: Instalar página como app). Queda con su propio ícono
+y ventana, pero ese ícono no inicia el servidor: tiene que estar prendido. Para dejarlo prendido siempre, una sola vez:
+`bash servidor-siempre.command` (en Terminal, en esta carpeta). Arranca al iniciar sesión en la Mac y, si se cae, vuelve solo.
+
+- Lo que cambia en `static/` se ve recargando; si cambia el motor (los `.py`), hay que correrlo de nuevo.
+- Si macOS no lo deja leer esta carpeta, usa una copia (`~/Library/Application Support/Carta natal/servicio`) y lo avisa: en ese
+  caso hay que correrlo después de cada cambio.
+- Para sacarlo: `bash servidor-siempre.command apagar`. Es un LaunchAgent (`~/Library/LaunchAgents/local.cartanatal.servidor.plist`).
+- `Carta natal.app` puede convivir: si el servidor ya está prendido, usa ese.
 
 ## Abrir desde Terminal (`iniciar.command`)
 
@@ -79,7 +85,12 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   (`#inicio`, `#luna`, `#luna/2026-10`, `#carta`, `#cartas`, `#combinar`): el botón «atrás» del celular vuelve del calendario al inicio y al
   recargar queda la misma página. Sin nada en la dirección se abre **Inicio**.
   - **Inicio** (rediseño de noviembre 2026): arriba el título con la fecha, una constelación chica y **«+ Nueva carta»**.
-    En la compu, **dos columnas**: a la izquierda **«Cielo de hoy»** (el mapa, **redondo**) y debajo **la Luna** en su
+    **«Cielo de hoy» se ve de dos formas** (arriba del cuadro; se recuerda en ese navegador, `carta:homesky`): **Horizonte**, la de
+    entrada, y **Mapa**. *Horizonte* es la vista de Cielo 3D «Ahora» en chico (el mismo `cielo3d.js`, con `home: true`): el cielo real desde donde
+    estás, con la hora que corre sola, qué se ve a simple vista y a qué hora sale lo demás. Se arrastra para mirar alrededor (en el celular, de costado:
+    hacia arriba y abajo se mueve la página), y la hora se puede adelantar o atrasar. Pide la ubicación al entrar (queda en el
+    navegador, `carta:here`); si ya la tiene, solo la actualiza cuando el permiso está dado. Sin permiso, usa el lugar de la última carta.
+    En la compu, **dos columnas**: a la izquierda **«Cielo de hoy»** (el mapa es **redondo**) y debajo **la Luna** en su
     cuadro; a la derecha **«Última carta abierta»** (grande, con Sol, Luna y Asc y **«Continuar con esta carta →»**; todo
     el cuadro la abre) y **«Últimas cartas»** en dos columnas. En el celular y el iPad vertical, una columna: la última
     abierta, las últimas cartas (en el celular, **una fila que se desliza** con la que sigue asomando), el cielo y la Luna.
@@ -538,15 +549,20 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   (o Esc) cierra el formulario sin guardar y vuelve a como estaba antes de abrirlo (los campos, la carta elegida).
   El *sistema de casas* ya no está en el formulario: es una preferencia de la vista, está en
   Configuración, vale para todas las cartas y se aplica al instante, sin apretar nada.
-- **Imprimir** (botón arriba a la derecha de la carta): abre un cuadro para **elegir qué va en la hoja**: el mandala y,
-  según la vista, las tablas (natal: Cuadro de aspectos, Posiciones, Casas, Viajes, Aspectos y Elementos; tránsitos: Tránsitos,
-  Cuadro y Aspectos; sinastría: Superposición, Cuadro y Aspectos). Con tres atajos: **Solo el mandala** (sale grande,
-  en una hoja), **Mandala y cuadro** (también en una hoja) y **Todo** (en la carta natal, dos hojas: el título, la rueda
-  y las tablas de Posiciones y Casas en la primera; el Cuadro, los Aspectos y los Elementos en la segunda). También se
-  puede imprimir sin mandala, solo tablas. Lo que elegís se recuerda por vista, y Ctrl/Cmd + P imprime eso mismo sin
-  abrir el cuadro. Después se abre la impresión del navegador, donde también se guarda como PDF. Sale sin menú ni
-  botones, y **siempre en claro**, aunque la pantalla esté en modo oscuro. La lista de Aspectos sale en dos columnas, para
-  que entre aunque tenga muchos.
+- **Imprimir** (botón arriba a la derecha de la carta): abre la **vista previa**, con las hojas A4 como van a salir y los
+  controles al costado (en el celular, abajo). Cada cambio se ve al instante:
+  - **Título**: el de la hoja; no cambia el nombre de la carta, y vuelve al de siempre al pasar a otra carta.
+  - **Qué va, y en qué orden**: cada parte se prende o se apaga y se arrastra de los puntitos (o con las flechas del
+    teclado). Natal: Mandala, Posiciones, Casas, Cuadro de aspectos, Aspectos y Elementos; tránsitos: Mandala, Tránsitos,
+    Cuadro y Aspectos; sinastría: Mandala, Superposición, Cuadro y Aspectos. Posiciones y Casas seguidas van una al lado
+    de la otra. Atajos: **Solo el mandala**, **Mandala y cuadro** (los dos en una hoja) y **Todo** (la natal, dos hojas).
+  - **Tamaño del mandala**, de 7 a 18,6 cm; lo que no entra pasa a la hoja siguiente. Si no se toca, lo elige la app.
+  - **Elementos en fila o en cruz** (en cruz, Tierra y Agua con los planetas abajo; si van justo después del Cuadro, al lado).
+  - **Color o blanco y negro** (la banda de los signos en blanco, para no gastar tinta; líneas y letras siguen nítidas).
+  - **Detalles**: datos de nacimiento, hora UTC y referencias de las líneas.
+  Se recuerda por vista (menos el título), y Ctrl/Cmd + P imprime eso mismo sin abrir la vista previa. Después se abre la
+  impresión del navegador, donde también se guarda como PDF. Sale sin menú, **siempre en claro** y sin la fecha, el título ni la
+  dirección que el navegador escribe en los bordes (la página va sin margen y el blanco lo ponen las hojas).
 - **Mover la hora** (carta natal; botón de arriba, entre Viajes y Notas; en el celular, en el botón flotante): abre
   `‹ paso ›` para correr la fecha y la hora de la carta de a **1 minuto, 5 minutos, 15 minutos, 1 hora, 1 día, 1 semana,
   1 mes o 1 año** (meses y años sobre el calendario), y se recalcula todo: rueda, tablas, casas, aspectos. Muestra la hora
@@ -565,7 +581,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   - **Capas** (se recuerdan en `carta:sky3d`): eclíptica, horizonte, meridiano, planetas, casas, ecuador celeste, eje de la Tierra y
     camino del Sol de hoy. Tocar un nombre, un ángulo o un planeta lo resalta y lo explica.
   - **Horizonte** (al lado de «Esfera»): el mismo cielo **desde adentro**, parado en el lugar. El horizonte queda recto y los signos
-    suben por el Este. El color del cielo sale de la altura real del Sol; las estrellas y el perfil del suelo son de adorno. N · E · S · O
+    suben por el Este. El color del cielo sale de la altura real del Sol; las estrellas son las reales (hasta magnitud 4,2; `stars.js`) y el perfil del suelo es de adorno. N · E · S · O
     giran la vista, arrastrar mira alrededor y hacia arriba, el zoom (rueda del mouse, + y −, o dos dedos; también en la esfera) llega a mostrar la bóveda entera, y tocar un ángulo o un planeta lleva la vista a él.
     Siempre con cielo propio (no cambia con el tema). El pase entre las dos vistas es animado.
   - **Casas**: los límites como líneas del cielo del lugar, los rayos y los números (en la esfera) y «Casa N» junto al aro (en el
@@ -575,6 +591,10 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   - **Guía** (pestaña), dos recorridos de tres pasos con los datos del cielo que se está viendo: **El Ascendente** (el segundo paso corre
     una hora) y **Las casas** (el segundo sigue al grado que asoma hasta el Medio Cielo; siempre en Placidus). Al salir, la hora vuelve
     a donde estaba.
+  - **Ahora** (arriba del panel, al lado de «Nacimiento»): el cielo de este momento donde está quien mira, con la hora corriendo sola. «Qué se ve»
+    lista lo que está a la vista y hacia dónde mirar, lo de telescopio y a qué hora sale lo demás (`cielo-ahora.js`); la Luna lleva su fase.
+    **La ubicación** se le pide al navegador recién al tocar «Ahora», queda en ese navegador (`carta:here`, redondeada a ~1 km) y **no se manda
+    al servidor**: el motor calcula el cielo de Greenwich y acá se lo gira. Sin permiso se usa el lugar de la carta. Necesita https o 127.0.0.1.
   - **Cámara** (en la esfera): fija en el lugar (el aro se bambolea) o **«Seguir la eclíptica»**: la cámara acompaña al aro, que se ve siempre
     abierto y con el Ascendente a la izquierda, y lo que se bambolea es el horizonte. Arrastrar gira; doble clic la vuelve a su lugar.
   - **Hora**: es la misma de «Mover la hora». Si se mueve acá, la carta queda en esa hora al volver (la guardada no cambia).
@@ -882,12 +902,14 @@ static/           interfaz
   index.html, style.css, app.js     página y lógica
   wheel.js                          dibujo de la rueda
   zoom.js                           zoom y pantalla completa de la rueda
-  cielo3d.js, cielo3d.css           Cielo 3D: la esfera del cielo y su paso a la rueda (la geometría no usa DOM: se prueba con node)
+  cielo3d.js, cielo3d.css           Cielo 3D: la esfera, el horizonte, las guías y el paso a la rueda
+  cielo3d-geo.js, cielo-ahora.js    su geometría y «Ahora» (sin DOM: se prueban con node)
+  stars.js                          estrellas de Cielo 3D (de d3-celestial, licencia BSD)
   layout.js                         planetas dentro de su casa; separación del anillo exterior
   astro-data.js                     nombres, aspectos, formato de posiciones, círculos de color de cada cuerpo
   settings.js                       Configuración (el panel del engranaje): estilo, letras, tinte, letra, tamaños, tipos de aspecto, orbes, «Entre casas» y viajes (se guarda y se aplica)
   trips.js                          viajes de los planetas por las casas (por aspecto, por eje, por implicancia): cálculo, notación y explicaciones
-  print.js                          el cuadro de «Imprimir»: qué va en la hoja (la hoja misma la arma el @media print de style.css)
+  print.js                          la vista previa de impresión: arma y reparte las hojas A4 (sus estilos, en el @media print de style.css)
   summary.js                        pestaña Resumen: profecciones, tránsitos destacados y próximamente
   planet-dialog.js                  ventana de lectura que se abre al tocar un planeta
   aspect-dialog.js                  ventana que explica un aspecto (se abre al tocarlo en la lista, el Cuadro o la cuadrícula)
