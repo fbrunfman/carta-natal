@@ -599,6 +599,11 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   de signos deja un rastro, una línea por hora, y 0° de Cáncer y 0° de Capricornio dibujan los dos bordes de la franja (los trópicos). Se prenden solos el
   eje y el ecuador, y se esconden los planetas, las casas y el meridiano; play y pausa andan igual, para atrás lo desarma, y al terminar se puede girar con
   el dedo. «Salir del giro» (o pasar a Horizonte, a la guía o a la carta) devuelve la hora, las capas y la cámara de antes.
+  **«Apuntar»** (en Horizonte; solo en celular y iPad, y en una página segura: la versión pública sí, `http://` por la red de casa no): la vista sigue
+  al aparato. El centro del cuadro, con una mira, es el punto que queda detrás de la pantalla, y abajo dice qué hay ahí («Saturno en Aries · Noroeste, a 34°»). Arrastrar de costado
+  mientras se apunta **alinea**: corrige la brújula hasta que se apaga. Se apaga con el botón, con N/S/E/O, al cambiar de vista o al salir. `static/apuntar.js`: el giroscopio
+  da el movimiento y la brújula, el norte (en iPhone y iPad hay que dar permiso), y el norte magnético se pasa al real con el modelo WMM 2025 según el lugar.
+  Los datos de los sensores no se mandan ni se guardan.
 - **Mientras piensa**: si un pedido al servidor tarda más de un instante (200 ms), aparece una **barrita animada arriba de
   todo** (`#busyBar`; `api.js` cuenta los pedidos en curso y avisa con el evento `carta:net`). Al recalcular la carta
   (cambiar de carta, de modo, de fecha o de ajustes) la **rueda y las tablas se atenúan** con un circulito girando en el
@@ -898,6 +903,7 @@ static/           interfaz
   zoom.js                           zoom y pantalla completa de la rueda
   cielo3d.js, cielo3d.css           Cielo 3D: la esfera, el horizonte, las guías y el paso a la rueda
   cielo3d-geo.js, cielo-ahora.js    su geometría y «Ahora» (sin DOM: se prueban con node)
+  apuntar.js                        «Apuntar»: los sensores del celular y del iPad, y el norte magnético
   stars.js                          estrellas de Cielo 3D (de d3-celestial, licencia BSD)
   layout.js                         planetas dentro de su casa; separación del anillo exterior
   astro-data.js                     nombres, aspectos, formato de posiciones, círculos de color de cada cuerpo

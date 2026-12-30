@@ -29,7 +29,13 @@
 .sky3d .s3-tgo { min-height: 38px; padding: 0 15px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--surface); font-size: calc(14px * var(--fs)); white-space: pre; pointer-events: auto; }
 .sky3d .s3-tgo:hover { background: var(--hover); }
 .sky3d .s3-tgo[aria-pressed="true"] { background: var(--accent-2); border-color: var(--accent-2); color: var(--accent-ink); }
-.s3-moving .s3-tcap { opacity: 0; }
+.s3-moving :is(.s3-tcap, .s3-aim) { opacity: 0; }
+/* «Apuntar» (celular y iPad): abajo a la izquierda, enfrente del zoom */
+.sky3d .s3-aim { position: absolute; z-index: 1; left: 0; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 12px; }
+.sky3d .s3-aim[hidden] { display: none; }
+.s3-aim svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; } .s3-aim b { font-weight: 600; }
+.s3-hz .s3-tcap { width: fit-content; max-width: min(100% - 270px, 40em); bottom: 16px; padding: 7px 14px; border-radius: 12px; background: rgba(12, 24, 40, .82); color: #EDF5FC; text-shadow: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+
 .s3-bar, .s3-panel { position: relative; background: var(--surface); border: 1px solid var(--line); pointer-events: auto; transition: opacity .3s; }
 .s3-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; }
 .sky3d button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
@@ -120,6 +126,8 @@
   .s3-top { top: -38px; }
   .sky3d .s3-follow { width: 42px; min-height: 42px; padding: 0; justify-content: center; }
   .sky3d .s3-tgo { min-height: 42px; } .s3-tcap { bottom: 2px; font-size: calc(13px * var(--fs)); max-width: calc(100% - 108px); }
+  .s3-aim[aria-pressed="true"] { padding: 0 11px; } .s3-aim[aria-pressed="true"] b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .s3-hz .s3-tcap { max-width: calc(100% - 116px); bottom: 12px; }
   .s3-follow span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .s3-panel { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-width: 1px 0 0; }
   .s3-tabs { margin-top: 6px; }

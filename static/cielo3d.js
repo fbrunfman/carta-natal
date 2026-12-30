@@ -15,6 +15,7 @@ import { loadLand, landAt } from "./globe.js";
 import { D, norm, sin, cos, clamp, lerp, ease, dot, mul, angDiff, decOf, SIDEREAL, obliquity, armcOf, mcOf, toLocal, eqToLocal, ascOf, semiArc, houseSystem, houseCusps, houseLines, blendCam, orbitCam, chartCam, followCam, lookProject, azOf, altOf, addMin } from "./cielo3d-geo.js";
 import { STARS, GROUPS } from "./stars.js";
 import { whatsUp, pointOf } from "./cielo-ahora.js";
+import { canAim, startAim, declination } from "./apuntar.js";
 
 // ---------- textos -----------------------------------------------------------------------------
 const INFO = {
@@ -93,8 +94,8 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     <div class="s3-main">
       <div class="s3-view"><div class="s3-top"><div class="s3-seg" role="group" aria-label="Vista"><button type="button" data-view="sphere">Esfera</button><button type="button" data-view="horizon">Horizonte</button></div>
         <div class="s3-seg s3-rose" role="group" aria-label="Hacia dónde mirar" hidden>${DIRS.map(([c, a, n]) => `<button type="button" data-az="${a}" aria-label="Mirar al ${n}" title="Mirar al ${n}">${c}</button>`).join("")}</div>
-        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button><button type="button" class="s3-tgo" title="El aro de signos da una vuelta entera y deja su rastro" hidden></button></div><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p>
-        <p class="s3-tcap" aria-live="polite"></p></div>
+        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button><button type="button" class="s3-tgo s3-spin" title="El aro de signos da una vuelta entera y deja su rastro" hidden></button></div><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p>
+        <p class="s3-tcap" aria-live="polite"></p><button type="button" class="s3-tgo s3-aim" aria-pressed="false" title="Levantá el aparato: se ve el cielo que tenés detrás de la pantalla" hidden>${ic('<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>')}<b>Apuntar</b></button></div>
       <div class="s3-bar">
         <button type="button" class="s3-ib" data-play="-1" aria-label="Retroceder el tiempo" title="Retroceder el tiempo" aria-pressed="false"></button>
         <button type="button" class="s3-ib s3-go" data-play="1" aria-label="Avanzar el tiempo" title="Avanzar el tiempo" aria-pressed="false"></button>
@@ -183,6 +184,56 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     }, 450);
   }
   const ms = (w) => { const [y, mo, d] = w.date.split("-").map(Number), [h, i] = w.time.split(":").map(Number); const x = new Date(0); x.setUTCFullYear(y, mo - 1, d); x.setUTCHours(h, i); return x.getTime(); };
+  // ---------- «Apuntar»: el horizonte sigue al celular o al iPad (apuntar.js) ----------
+  // aim2: { stop, dec: declinación, fix: lo corregido arrastrando, raw: lo último que dijeron los sensores, rel: sin brújula, desde dónde se mira }
+  let aim2 = null, aimRun = 0, aimMsg = 0;
+  function aimSay(msg) { clearTimeout(aimMsg); setText(q(".s3-tcap"), msg); aimMsg = setTimeout(() => { if (!aim2) paintTurn(); }, 6000); }
+  async function aimStart() {
+    if (busy || aim2) return;
+    const my = ++aimRun;
+    let first = null; const got = (a) => { if (aim2) { aim2.raw = a; if (!raf) need(); } else first = a; };
+    let stop;
+    try { stop = await startAim(got); }
+    catch (e) { if (my === aimRun && open) aimSay(e.message === "denied" ? "No hay permiso para usar los sensores. Cerrá esta pestaña, volvé a abrir la app y tocá «Permitir»." : "Este aparato no tiene los sensores para apuntar."); return; }
+    if (my !== aimRun || !open || view !== "horizon") { stop(); return; }
+    const y = new Date(); clearTimeout(aimMsg); lookTo = null;
+    aim2 = { stop, dec: declination(spotNow().lat, spotNow().lon, y.getFullYear() + y.getMonth() / 12), fix: 0, raw: first, rel: null, since: performance.now() };
+    q(".s3-aim").setAttribute("aria-pressed", "true"); need();
+  }
+  function aimStop() {
+    aimRun++;
+    if (!aim2) return;
+    aim2.stop(); aim2 = null; clearTimeout(aimMsg);
+    q(".s3-aim").setAttribute("aria-pressed", "false"); paintTurn(); need();
+  }
+  /** El acimut (desde el norte real) y la altura a los que se apunta. */
+  function aimed() {
+    const a = aim2.raw;
+    if (a.compass) return { az: norm(a.az + aim2.dec + aim2.fix), alt: a.alt };
+    aim2.rel ??= look.az - a.az;                          // sin brújula: arranca hacia donde se estaba mirando
+    return { az: norm(a.az + aim2.rel + aim2.fix), alt: a.alt };
+  }
+  /** Lleva la vista hacia ahí, sin temblores: el centro del cuadro es el punto al que se apunta. */
+  function aimStep(dt) {
+    if (!aim2?.raw) return;
+    const p = aimed(), P = place(), up = clamp((P.y - P.horizon) / lens(P).s + 2 * Math.tan(clamp(p.alt, -50, 88) * D / 2), -1.6, 3), u = 1 - Math.exp(-dt * 11);
+    const da = Math.abs(p.alt) > 84 ? 0 : angDiff(p.az, look.az), du = up - look.up;       // (mirando casi derecho arriba, la dirección no dice nada)
+    if (Math.abs(da) > 0.03 || Math.abs(du) > 0.0005) { look.az = norm(look.az + da * u); look.up += du * u; dirty = true; }
+  }
+  /** Qué hay en el centro: lo más cercano, a menos de 7°; si no, el signo por el que pasa la eclíptica ahí. */
+  function aimText() {
+    if (!aim2?.raw) return "";
+    if (aim2.raw.bad) return "La brújula no está segura: mové el aparato haciendo un ocho.";
+    const p = aimed(), k = sky(), v = [cos(p.alt) * sin(p.az), cos(p.alt) * cos(p.az), sin(p.alt)];
+    let best = null, bd = cos(7), sg = null, sd = cos(9);
+    for (const b of k.bodies) { const c = dot(v, toLocal(b.lon, b.blat || 0, k.armc, lat, eps)); if (BODY[b.id] && b.id !== "node" && c > bd) { bd = c; best = BODY[b.id].name; } }
+    for (let l = 0; l < 360; l += 2) { const c = dot(v, toLocal(l, 0, k.armc, lat, eps)); if (c > sd) { sd = c; sg = SIGNS[Math.floor(l / 30)]; } }
+    const what = [best, sg && (best ? `en ${sg}` : sg)].filter(Boolean).join(" ");
+    const where = `${pointOf(p.az)}, ${p.alt < -1 ? "abajo del horizonte" : `a ${Math.max(0, Math.round(p.alt))}°`}`;
+    if (!what && performance.now() - aim2.since < 9000) return aim2.raw.compass ? "Si no coincide con el cielo real, arrastrá para alinearlo." : "Sin brújula: arrastrá hasta que coincida con el cielo real.";
+    return what ? `${what} · ${where}` : where;
+  }
+
   // ---------- «Ver el giro de un día»: la cámara quieta, y el aro de signos deja su rastro, una línea por hora ----------
   const TURN = 360 / SIDEREAL, TURN_RATE = 60;             // una vuelta del cielo, en minutos de reloj; y cuántos pasan por segundo
   let turn = null;                                        // { t0, armc: dónde arrancó, keep: lo que había antes, follow, live }
@@ -193,10 +244,12 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     [1, "Esta es la franja que barre en un día. Arrastrala para girarla."]];
   function paintTurn() {
     if (mini) return;
-    const b = q(".s3-tgo"); b.hidden = view !== "sphere" || guide >= 0; b.setAttribute("aria-pressed", String(!!turn));
+    const b = q(".s3-spin"); b.hidden = view !== "sphere" || guide >= 0; b.setAttribute("aria-pressed", String(!!turn));
     const w = turn ? `Salir<span> del giro</span>` : `Ver <span>el </span>giro<span> de un día</span>`; if (b.dataset.w !== w) { b.dataset.w = w; b.innerHTML = w; }
     let c = ""; if (turn) { const u = swept() / TURN + 1e-6; for (const [a, x] of TURN_TXT) if (u >= a) c = x; }
-    setText(q(".s3-tcap"), c);
+    if (!aim2) setText(q(".s3-tcap"), c);
+    box.classList.toggle("s3-hz", view === "horizon");
+    const a = q(".s3-aim"); a.hidden = view !== "horizon" || guide >= 0 || !canAim();
   }
   function startTurn() {
     if (busy || turn || !base) return;
@@ -684,6 +737,11 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       pick.push({ id, x: p[0], y: p[1], r: 18 }, { id, x: bx + w / 2, y: by + 15, r: 20 });
     }
     if (dive < 1) { g.globalAlpha = clamp((1 - dive) * 2, 0, 1); g.fillStyle = css3(top); g.fillRect(0, 0, VW, VH); }
+    if (aim2 && dive === 1) {                             // la mira, en el centro
+      g.globalAlpha = 0.9; g.strokeStyle = "#fff"; g.lineWidth = 1.6; g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 4; g.beginPath(); g.arc(cx, P.y, 21, 0, 7);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cx + a * 16, P.y + b * 16); g.lineTo(cx + a * 27, P.y + b * 27); }
+      g.stroke(); g.shadowBlur = 0;
+    }
     g.restore(); g.globalAlpha = 1;
     hits = dive === 1 ? pick : [];
   }
@@ -696,6 +754,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   /** Mira hacia un punto del cielo (longitud eclíptica) o un acimut, girando por el lado más corto y levantando la vista si hace falta. */
   function lookAt(az, alt = 0) {
+    if (aim2) return;                                    // apuntando, manda el aparato
     const P = place(), L = lens(P), y = 2 * Math.tan(alt * D / 2), room = P.horizon / L.s - 0.28;
     lookTo = { az: look.az + angDiff(az, look.az), up: clamp(y > room ? y - room : y < -0.2 ? y + 0.2 : 0, -0.9, 2.2) };
     if (still()) { look = { ...look, ...lookTo }; lookTo = null; }
@@ -707,7 +766,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   async function setView(to, keep = false) {
     if (view === to || busy) return;
-    endTurn(); view = to; paintView();
+    endTurn(); aimStop(); view = to; paintView();
     if (to === "horizon") { const k = sky(); look = { az: Math.round(azOf(toLocal(k.asc, 0, k.armc, lat, eps)) / 90) * 90, up: 0, zoom: 1 }; lookTo = null; }
     else if (guide >= 0 && !keep) endGuide();
     busy = true;
@@ -787,9 +846,9 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     if (first || was !== here) { aimNow(); if (lookTo) { look = { ...look, ...lookTo }; lookTo = null; } }
     need(); askQuietly();
   }
-  function stopNow() { if (!open) return; endTurn(); if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); } open = false; if (dive > 0 && dive < 1) dive = view === "horizon" ? 1 : 0; nowRun++; play = 0; lookTo = null; sel = null; clearTimeout(settle); seq++; cancelAnimationFrame(raf); raf = 0; }
+  function stopNow() { if (!open) return; endTurn(); aimStop(); if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); } open = false; if (dive > 0 && dive < 1) dive = view === "horizon" ? 1 : 0; nowRun++; play = 0; lookTo = null; sel = null; clearTimeout(settle); seq++; cancelAnimationFrame(raf); raf = 0; }
   function aimNow() {
-    if (view !== "horizon") return;
+    if (view !== "horizon" || aim2) return;
     const k = sky(), w = whatsUp(k.bodies, { armc: k.armc, lat, eps });
     const id = w.day ? "sun" : ["moon", "venus", "jupiter", "saturn", "mars", "mercury"].find((x) => w.seen.some((p) => p.id === x));
     const p = w.seen.find((x) => x.id === id);
@@ -844,7 +903,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   const posText = (lon) => `${SIGNS[split(lon).sign]} ${fmtPos(lon)}`;
   async function startGuide(id, n) {
     if (busy) return;
-    endTurn();
+    endTurn(); aimStop();
     if (guide >= 0 && id !== guideId) endGuide();
     const my = ++guideRun, steps = GUIDES[id]; if (guide === 1) t = guideT;
     if (play) setPlay(0);
@@ -968,14 +1027,16 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       look.az += da * u; look.up += du * u; dirty = true;
       if (Math.abs(da) < 0.05 && Math.abs(du) < 0.002) { look.az = norm(lookTo.az); look.up = lookTo.up; lookTo = null; }
     }
+    aimStep(dt || 0.016);
     const goal = followOn ? 1 : 0;
     if (follow !== goal) { follow = still() ? goal : clamp(follow + Math.sign(goal - follow) * dt / 0.9, 0, 1); dirty = true; }
     if (dirty) {
       dirty = false; draw();
       // los textos del panel, unas diez veces por segundo: escribirlos en cada cuadro traba la animación
-      if (!play || now - painted > 95) { painted = now; paint(); if (turn) paintTurn(); if (play && sel && !INFO[sel]) paintSel(); }
+      if ((!play && !aim2) || now - painted > 95) { painted = now; paint(); if (turn) paintTurn(); if (aim2) setText(q(".s3-tcap"), aimText()); if (play && sel && !INFO[sel]) paintSel(); }
     }
-    if (play || lookTo || latTo !== null || follow !== goal) raf = requestAnimationFrame(frame);
+    else if (aim2 && now - painted > 200) { painted = now; setText(q(".s3-tcap"), aimText()); }      // (quieto no se redibuja, pero el texto puede cambiar)
+    if (play || aim2 || lookTo || latTo !== null || follow !== goal) raf = requestAnimationFrame(frame);
   }
   function setPlay(p) { live = false; if (turn && p > 0 && play !== p && swept() >= TURN) t = turn.t0; if (guide === 1) guideT = t; play = play === p ? 0 : p; paintPlay(); if (play) { clearTimeout(settle); seq++; need(); } else { need(); settleSoon(); } }
   function goLat(v) { if (still()) { lat = v; latTo = null; } else latTo = v; need(); }
@@ -1024,7 +1085,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   async function toChart() {
     if (!open || busy) return;
     if (solo) { hooks.openChart(); return; }
-    endTurn();
+    endTurn(); aimStop();
     if (guide >= 0) { endGuide(); selectTab(q("#s3tab-capas")); }
     busy = true; play = 0; paintPlay(); clearTimeout(settle); seq++; sel = null; latTo = lookTo = null; paintSel();
     try {
@@ -1044,7 +1105,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   function hide() {
     if (!open) return;
-    endTurn();
+    endTurn(); aimStop();
     open = false; play = 0; m = 0; dive = 0; view = "sphere"; lookTo = null; guideRun++; if (guide >= 0 && guideId === "houses") on.houses = hadHouses; guide = -1; track = null; veil = 1; target = null; clearTimeout(settle); seq++;
     cancelAnimationFrame(raf); raf = 0;
     box.hidden = true; box.classList.remove("s3-moving"); box.style.removeProperty("--s3-veil"); setText(q(".s3-step"), "");
@@ -1056,7 +1117,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   timeIn.addEventListener("input", () => { const [h, i] = at().time.split(":").map(Number); play = 0; live = false; paintPlay(); t = Math.round(t) + (+timeIn.value - (h * 60 + i)); need(); settleSoon(); });
   latIn.addEventListener("input", () => { latTo = null; lat = +latIn.value; if (sel === "houses") paintSel(); need(); });
   q(".s3-quick").addEventListener("click", (e) => { const b = e.target.closest("[data-lat]"); if (b) goLat(+b.dataset.lat); });
-  q(".s3-tgo").addEventListener("click", () => (turn ? endTurn() : startTurn()));
+  q(".s3-spin").addEventListener("click", () => (turn ? endTurn() : startTurn()));
   q(".s3-reset").addEventListener("click", () => { if (turn) { endTurn(); return; } play = 0; paintPlay(); if (epoch === "now") { live = true; t = sinceBase(); aimNow(); need(); settleSoon(); return; } t = minutesBetween(base.at, hooks.get().birth); need(); settleSoon(); q(".s3-chart").focus(); });
   q(".s3-chart").addEventListener("click", toChart);
   q(".s3-x").addEventListener("click", toChart);
@@ -1081,7 +1142,8 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
     if (drag.far > 5) {
-      if (view === "horizon") { lookTo = null; const L = lens(place()); look.az = norm(look.az - dx / L.s / D); look.up = clamp(look.up + dy / L.s, -0.9, 2.2); }
+      if (aim2) { aim2.fix = norm(aim2.fix - dx / lens(place()).s / D); aim2.since = 0; }      // alinear: se corrige la brújula
+      else if (view === "horizon") { lookTo = null; const L = lens(place()); look.az = norm(look.az - dx / L.s / D); look.up = clamp(look.up + dy / L.s, -0.9, 2.2); }
       else if (followOn) { tilt.x = clamp(tilt.x - dx * 0.35, -70, 70); tilt.y = clamp(tilt.y + dy * 0.35, -90, 90); }
       else { cam.az = norm(cam.az + dx * 0.4); cam.el = clamp(cam.el + dy * 0.4, -85, 85); }
       need();
@@ -1112,7 +1174,9 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   cv.addEventListener("wheel", (e) => { if (mini && !e.ctrlKey) return; e.preventDefault(); zoomBy(Math.exp(-clamp(e.deltaY, -80, 80) * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
   qa("[data-zoom]").forEach((b) => b.addEventListener("click", () => zoomStep(b.dataset.zoom === "1" ? 1.4 : 1 / 1.4)));
   qa("[data-view]").forEach((b) => b.addEventListener("click", () => { if (guide >= 0 && b.dataset.view !== view) selectTab(q("#s3tab-capas")); setView(b.dataset.view); }));
-  qa("[data-az]").forEach((b) => b.addEventListener("click", () => lookAt(+b.dataset.az)));
+  qa("[data-az]").forEach((b) => b.addEventListener("click", () => { aimStop(); lookAt(+b.dataset.az); }));
+  q(".s3-aim").addEventListener("click", () => (aim2 ? aimStop() : aimStart()));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) aimStop(); });
   qa("[data-g]").forEach((b) => b.addEventListener("click", () => { const n = guide + +b.dataset.g; if (n >= GUIDES[guideId].length) { if (solo) selectTab(q("#s3tab-capas")); else toChart(); } else startGuide(guideId, Math.max(0, n)); }));
   qa("[data-epoch]").forEach((b) => b.addEventListener("click", () => { if (busy) return; if (b.dataset.epoch === "now") goNow(); else if (solo && (epoch === "birth" || !hooks.get().loaded)) hooks.pick(b); else if (epoch === "now") goBirth(); }));
   q("#s3-ver").addEventListener("click", (e) => { const b = e.target.closest("[data-see]"); if (b) { select(b.dataset.see); paintSee(); } });
