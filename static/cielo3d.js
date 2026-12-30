@@ -7,13 +7,14 @@
 // horizonte, así el horizonte queda recto).
 // El cálculo es del motor (astro.py). Acá solo se anima entre un cálculo y el siguiente: del Medio Cielo sale la hora sidérea, que
 // avanza con el reloj, y de ella y la latitud salen los ángulos. Al soltar la hora se piden las posiciones exactas.
-import { skyline, STEP as SKYLINE } from "./silueta.js";
+import { scenery, SCENES, STEP as SKYLINE } from "./silueta.js";
 import { SIGNS, ELEMENT, BODY, split, fmtPos, signHTML, esc } from "./astro-data.js";
 import { BODY_SVG, SIGN_SVG } from "./glyphs.js";
 import { spreadRing } from "./layout.js";
 import { loadLand, landAt } from "./globe.js";
 import { D, norm, sin, cos, clamp, lerp, ease, dot, mul, angDiff, decOf, SIDEREAL, obliquity, armcOf, mcOf, toLocal, eqToLocal, ascOf, semiArc, houseSystem, houseCusps, houseLines, blendCam, orbitCam, chartCam, followCam, lookProject, azOf, altOf, addMin } from "./cielo3d-geo.js";
 import { STARS, GROUPS } from "./stars.js";
+import { MILKY } from "./via-lactea.js";
 import { whatsUp, pointOf } from "./cielo-ahora.js";
 import { canAim, startAim, declination } from "./apuntar.js";
 
@@ -51,8 +52,18 @@ const DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "s
 const DIRS = [["N", 0, "Norte"], ["E", 90, "Este"], ["S", 180, "Sur"], ["O", 270, "Oeste"]];
 const ROSE = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO" };
 // color del cielo según la altura del Sol: [altura, arriba, junto al horizonte]
-const SKY = [[-18, [5, 11, 22], [11, 24, 41]], [-12, [8, 20, 42], [30, 45, 78]], [-6, [19, 38, 74], [96, 88, 124]], [-0.8, [47, 84, 136], [205, 150, 128]], [6, [63, 125, 190], [186, 208, 220]], [20, [59, 130, 200], [178, 215, 240]]];
-const LIGHT = "#EDF5FC", HOUSE = "#FFB08A", GOLD = "#F1D48A", CYAN = "#5FE0E4";
+// el cielo según la altura del Sol: [altura, arriba, al medio, junto al horizonte]. Los tonos cálidos no están acá: van solo del lado del Sol
+const SKY = [
+  [-18, [4, 9, 20], [7, 16, 32], [13, 26, 44]], [-12, [7, 18, 40], [14, 32, 62], [32, 52, 86]], [-6, [18, 40, 82], [42, 72, 122], [102, 116, 152]],
+  [-0.8, [44, 86, 146], [96, 138, 186], [176, 182, 198]], [6, [52, 114, 186], [108, 164, 216], [188, 212, 226]], [25, [38, 104, 186], [92, 160, 220], [184, 218, 238]]];
+// a simple vista (estilo Naturalista): color, y magnitud. De los de afuera sale de la distancia real; [H, radio de la órbita] o un número fijo
+const SEEN_AS = { mercury: ["#F6D9B8", 0], venus: ["#FFFDF2", -4.1], mars: ["#FF9C78", [-1.5, 1.524]], jupiter: ["#FFEFD0", [-9.4, 5.2]], saturn: ["#F3DDA2", [-8.9, 9.55]], uranus: ["#BDEDEC", [-7.2, 19.2]], neptune: ["#A9C2FF", [-6.9, 30.1]], pluto: ["#D8C9C0", 14] };
+const LIGHT = "#EDF5FC", HOUSE = "#FFB08A", GOLD = "#E6C77A", CYAN = "#5FE0E4";
+const GLASS = [[217, 121, 114], [145, 181, 139], [217, 182, 111], [115, 155, 216]];     // la banda de cristal, de noche: fuego, tierra, aire y agua
+const GLASS_DAY = [[204, 104, 96], [112, 158, 106], [204, 158, 66], [92, 136, 202]];
+const STYLES = [["zod", "Simbólica", "La banda de los signos y los planetas como medallones"], ["ast", "Naturalista", "El cielo como se ve: la línea dorada, los planetas como puntos de luz y la Luna con su fase"]];
+// las vistas de la Esfera: [id, nombre, qué se ve, acimut y altura desde donde se mira, tecla]
+const CAMS = [["cross", "Cuadrantes", "El horizonte y el meridiano, en cruz", 0, 0, "1"], ["merid", "Meridiano", "Desde el Este: el meridiano, redondo", 90, 0, "2"], ["top", "Desde arriba", "Desde el cenit: el horizonte, redondo", 0, 90, "3"], ["home", "Inicial", "La posición de siempre", 24, 20, "0"]];
 const FIELD_MAX = 250, FIELD_MAX_PHONE = 205;                                   // lo más abierto de «Horizonte»: entra toda la bóveda, del horizonte al cenit y más
 const R1 = 270 / 310, RP = 251 / 310;                    // el anillo de signos y los planetas, con los radios de wheel.js
 const EARTH = 0.2, DIST = 4.6;
@@ -76,15 +87,18 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   const on = Object.fromEntries(LAYERS.map((k) => [k, (mini ? k === "meridian" ? false : undefined : saved.layers?.[k]) ?? ["ecliptic", "horizon", "meridian", "planets"].includes(k)]));
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   let painted = 0, drag = null;
+  let style = mini || saved.ecl !== "ast" ? "zod" : "ast";      // cómo se dibuja la eclíptica (vale para la Esfera y el Horizonte)
+  let scene = saved.scene || "city";                            // el paisaje del Horizonte
+  const readStyle = () => { try { const o = JSON.parse(localStorage.getItem(STORE)) || {}; scene = o.scene || "city"; if (!mini) style = o.ecl === "ast" ? "ast" : "zod"; } catch { /* queda la que estaba */ } };
   // «Ahora»: el cielo de este momento donde está quien mira. `live`: la hora corre sola (hasta que se la mueve a mano)
-  let epoch = "birth", live = false, here = null, starsNow = [];
+  let epoch = "birth", live = false, here = null, starsNow = [], milkyNow = [], dustNow = [];
   const readHere = () => { try { const h = JSON.parse(localStorage.getItem(HERE)); if (Number.isFinite(h?.lat) && Number.isFinite(h?.lon)) here = h; } catch { /* sin lugar guardado */ } };
   readHere();
   let open = false, busy = false, raf = 0, dirty = false, last = 0;
   let base = null, t = 0, lat = 0, latTo = null, home = 0, geoLon = 0, eps = 23.44;     // t = minutos desde el último cálculo
   let play = 0, settle = 0, seq = 0, sel = null, m = 0, veil = 1, target = null;          // m: 0 = esfera … 1 = carta
   const HOME_CAM = { az: 24, el: 20 };
-  let cam = { ...HOME_CAM }, zoom = 1;                    // zoom de la esfera (el de «Horizonte» es look.zoom)
+  let cam = { ...HOME_CAM }, camTo = null, camId = "home", pan = { x: 0, y: 0 }, zoom = 1;                    // zoom de la esfera (el de «Horizonte» es look.zoom)
   // «Seguir la eclíptica»: la cámara va con el aro de signos (Ascendente a la izquierda) y lo que se mueve es el horizonte
   let followOn = saved.follow === true, follow = followOn ? 1 : 0, tilt = { x: 0, y: 0 };
   let hits = [], pal = null, earthImg = null, land = false;
@@ -94,7 +108,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     <div class="s3-main">
       <div class="s3-view"><div class="s3-top"><div class="s3-seg" role="group" aria-label="Vista"><button type="button" data-view="sphere">Esfera</button><button type="button" data-view="horizon">Horizonte</button></div>
         <div class="s3-seg s3-rose" role="group" aria-label="Hacia dónde mirar" hidden>${DIRS.map(([c, a, n]) => `<button type="button" data-az="${a}" aria-label="Mirar al ${n}" title="Mirar al ${n}">${c}</button>`).join("")}</div>
-        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button><button type="button" class="s3-tgo s3-spin" title="El aro de signos da una vuelta entera y deja su rastro" hidden></button></div><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p>
+        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button><button type="button" class="s3-tgo s3-spin" title="El aro de signos da una vuelta entera y deja su rastro" hidden></button></div><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib s3-cambtn" aria-haspopup="menu" aria-expanded="false" aria-label="Centrar o cambiar la vista" title="Centrar o cambiar la vista">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17"/>')}</button><div class="s3-cams" role="menu" aria-label="Vistas de la esfera" hidden>${CAMS.map(([id, n, tip, , , key]) => `<button type="button" role="menuitemradio" aria-checked="false" data-cam="${id}"><b>${n}</b><kbd>${key}</kbd><small>${tip}</small></button>`).join("")}</div><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p>
         <p class="s3-tcap" aria-live="polite"></p><button type="button" class="s3-tgo s3-aim" aria-pressed="false" title="Levantá el aparato: se ve el cielo que tenés detrás de la pantalla" hidden>${ic('<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>')}<b>Apuntar</b></button></div>
       <div class="s3-bar">
         <button type="button" class="s3-ib" data-play="-1" aria-label="Retroceder el tiempo" title="Retroceder el tiempo" aria-pressed="false"></button>
@@ -113,7 +127,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       <div class="s3-tabs" role="tablist"><button type="button" role="tab" id="s3tab-ver" aria-controls="s3-ver" aria-selected="false" tabindex="-1" hidden>Qué se ve</button><button type="button" role="tab" id="s3tab-capas" aria-controls="s3-capas" aria-selected="true">Capas</button><button type="button" role="tab" id="s3tab-ang" aria-controls="s3-ang" aria-selected="false" tabindex="-1">Ángulos</button><button type="button" role="tab" id="s3tab-guia" aria-controls="s3-guia" aria-selected="false" tabindex="-1">Guía</button></div>
       <div class="s3-scroll">
         <div id="s3-ver" role="tabpanel" aria-labelledby="s3tab-ver" hidden></div>
-        <div id="s3-capas" role="tabpanel" aria-labelledby="s3tab-capas">${LAYERS.map((k) => `<div class="s3-row"><button type="button" class="s3-name" data-sel="${k}" aria-pressed="false"><i class="s3-k s3-k-${k}"></i>${INFO[k][0]}</button><button type="button" class="s3-sw" role="switch" data-layer="${k}" aria-label="Mostrar: ${INFO[k][0]}"></button></div>`).join("")}</div>
+        <div id="s3-capas" role="tabpanel" aria-labelledby="s3tab-capas"><div class="s3-seg s3-style" role="group" aria-label="Estilo">${STYLES.map(([id, n, tip]) => `<button type="button" data-style="${id}" title="${tip}">${n}</button>`).join("")}</div>${LAYERS.map((k) => `<div class="s3-row"><button type="button" class="s3-name" data-sel="${k}" aria-pressed="false"><i class="s3-k s3-k-${k}"></i>${INFO[k][0]}</button><button type="button" class="s3-sw" role="switch" data-layer="${k}" aria-label="Mostrar: ${INFO[k][0]}"></button></div>`).join("")}<div class="s3-row s3-scene"><label for="s3scene">Paisaje</label><select id="s3scene" class="s3-speed">${SCENES.map(([id, n]) => `<option value="${id}">${n}</option>`).join("")}</select></div></div>
         <div id="s3-ang" role="tabpanel" aria-labelledby="s3tab-ang" hidden>${ANGLES.map((k) => `<div class="s3-row"><button type="button" class="s3-name" data-sel="${k}" aria-pressed="false">${INFO[k][0]}</button><span class="s3-val" data-val="${k}"></span></div>`).join("")}</div>
         <div id="s3-guia" role="tabpanel" aria-labelledby="s3tab-guia" hidden><div class="s3-guides" role="group" aria-label="Elegir la guía"><button type="button" data-guide="asc">El Ascendente</button><button type="button" data-guide="houses">Las casas</button></div><p class="s3-count"></p><h4></h4><p class="s3-gtext" aria-live="polite"></p><p class="s3-gfact" aria-live="polite"></p>
           <div class="s3-gnav"><button type="button" data-g="-1">Anterior</button><button type="button" data-g="1">Siguiente</button></div></div>
@@ -142,11 +156,16 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     const sp = spreadRing(chart.bodies.map((b) => ({ id: b.id, lon: b.lon })), 7);
     if (epoch === "now") base.armc = norm(base.armc + geoLon);        // el motor dio el cielo de Greenwich: se gira hasta acá
     const shift = (chart.time.jd - 2451545) / 365.25 * 0.0139697;      // precesión desde J2000
-    starsNow = [...STARS, ...GROUPS].map((st) => {
+    const now = (st) => {                                  // de J2000 a la eclíptica de la fecha y al ecuador de hoy
       const x = cos(st.dec) * cos(st.ra), y = cos(st.dec) * sin(st.ra), z = sin(st.dec), y1 = y * cos(23.4393) + z * sin(23.4393), z1 = z * cos(23.4393) - y * sin(23.4393);
       const X = x * cos(shift) - y1 * sin(shift), Y = x * sin(shift) + y1 * cos(shift);
-      return { v: [X, Y * cos(eps) - z1 * sin(eps), Y * sin(eps) + z1 * cos(eps)], mag: st.mag ?? 9, name: st.name, group: st.mag === undefined };
-    });
+      return [X, Y * cos(eps) - z1 * sin(eps), Y * sin(eps) + z1 * cos(eps)];
+    };
+    starsNow = [...STARS, ...GROUPS].map((st) => ({ v: now(st), mag: st.mag ?? 9, name: st.name, group: st.mag === undefined }));
+    milkyNow = MILKY.map((b) => ({ v: now(b), a: b.a, wide: b.wide }));
+    dustNow = [];                                          // y su polvo de estrellas: puntitos alrededor de cada manchón (siempre los mismos)
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const b of MILKY) for (let j = b.wide ? 1 : 1 + Math.round(b.a * 2); j > 0; j--) { const sp = b.wide ? 5 : 3.2, d = b.dec + (rnd() + rnd() - 1) * sp; dustNow.push({ v: now({ ra: b.ra + (rnd() + rnd() - 1) * sp / Math.max(0.2, cos(d)), dec: d }), a: 0.25 + 0.75 * rnd() * rnd() }); }
     base.off = Object.fromEntries(chart.bodies.map((b) => [b.id, angDiff(sp[b.id], b.lon)]));
   }
   function sky() {
@@ -290,7 +309,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
     pal = {
       bg, ink: rgb(v("--ink")), ink2: rgb(v("--ink-2")), dark: lum(bg) < 110, signs, glyph: signs.map((c) => (lum(c) < 140 ? rgb(v("--ring-ink")) : rgb(v("--ink")))),
-      horizon: rgb(v("--s3-horizon")), meridian: rgb(v("--s3-meridian")), eq: rgb(v("--s3-equator")), house: rgb(v("--s3-houses")), sun: rgb(v("--s3-sun")), font: cs.fontFamily, body: {},
+      horizon: rgb(v("--s3-horizon")), meridian: rgb(v("--s3-meridian")), eq: rgb(v("--s3-equator")), house: rgb(v("--s3-houses")), sun: rgb(v("--s3-sun")), gold: rgb(v("--s3-gold")), font: cs.fontFamily, body: {},
     };
     const s = document.createElement("i"); box.append(s);
     for (const id of Object.keys(BODY_SVG)) { s.className = `pb-${id}`; const c = getComputedStyle(s); pal.body[id] = [c.getPropertyValue("--pb-bg").trim() || "#D5DBE0", c.getPropertyValue("--pb-fg").trim() || "#222"]; }
@@ -377,6 +396,44 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     return { x: c.e - b.left, y: c.f - b.top, S: 310 * c.a };
   }
 
+  /** Un manchón de luz de la Vía Láctea: se dibuja una vez y se estampa. */
+  let puff = null;
+  function puffImg() {
+    if (puff) return puff;
+    puff = document.createElement("canvas"); puff.width = puff.height = 64;
+    const c = puff.getContext("2d"), gr = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const [u, a] of [[0, 1], [0.25, 0.78], [0.5, 0.38], [0.75, 0.1], [1, 0]]) gr.addColorStop(u, `rgba(178,200,232,${a})`);
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+    return puff;
+  }
+  /** La Vía Láctea: la luz se pinta en chico (es difusa, y así no pesa) y se agranda; el polvo de estrellas, encima. `at(v)` da [x, y, radio de 1°, opacidad] o nada. */
+  const slide = [];                                       // dónde está cada símbolo dentro de su signo, en el Horizonte
+  let mist = null, landCv = null, landKey = "";
+  function milky(W, H, k0, at) {
+    const f = 10, im = puffImg(), w = Math.ceil(W / f), h = Math.ceil(H / f); mist ||= document.createElement("canvas");
+    if (mist.width !== w || mist.height !== h) { mist.width = w; mist.height = h; }
+    const c = mist.getContext("2d"); c.clearRect(0, 0, w, h);
+    for (const b of milkyNow) {
+      const o = at(b.v); if (!o) continue;
+      const rr = o[2] * (b.wide ? 9.5 : 3.1); if (o[0] < -rr || o[0] > W + rr || o[1] < -rr || o[1] > H + rr) continue;
+      c.globalAlpha = Math.min(1, o[3] * b.a * (b.wide ? 0.26 : 0.62)); c.drawImage(im, (o[0] - rr) / f, (o[1] - rr) / f, 2 * rr / f, 2 * rr / f);
+    }
+    g.globalAlpha = k0; g.imageSmoothingEnabled = true; g.drawImage(mist, 0, 0, w * f, h * f);
+    g.fillStyle = "#D5E2F4";
+    for (const d of dustNow) { const o = at(d.v); if (!o || o[0] < 0 || o[0] > W || o[1] < 0 || o[1] > H) continue; const z = 0.7 + d.a * 0.6; g.globalAlpha = Math.min(1, k0 * 1.5) * o[3] * d.a; g.fillRect(o[0], o[1], z, z); }
+    g.globalAlpha = 1;
+  }
+  /** Un resplandor redondo y suave. */
+  function shine(p, r, rgb3, al) {
+    const gr = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], r), c = rgb3.map(Math.round).join(",");
+    gr.addColorStop(0, `rgba(${c},.85)`); gr.addColorStop(0.3, `rgba(${c},.35)`); gr.addColorStop(1, `rgba(${c},0)`);
+    g.globalAlpha = al; g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill();
+  }
+
+  /** Los giros del cielo son lineales: con los tres ejes ya calculados, cada punto sale sin senos ni cosenos de más. */
+  const axes = (f) => { const X = f(1, 0, 0), Y = f(0, 1, 0), Z = f(0, 0, 1); return (x, y, z, r = 1) => [r * (X[0] * x + Y[0] * y + Z[0] * z), r * (X[1] * x + Y[1] * y + Z[1] * z), r * (X[2] * x + Y[2] * y + Z[2] * z)]; };
+  const fastEcl = (armc, eps) => { const A = axes((x, y, z) => (z ? toLocal(0, 90, armc, lat, eps) : toLocal(y ? 90 : 0, 0, armc, lat, eps))); return (lon, r = 1, b = 0) => { const c = b ? cos(b) : 1; return A(c * cos(lon), c * sin(lon), b ? sin(b) : 0, r); }; };
+
   function draw() {
     if (!base) return;
     const P0 = place(), { W, H } = P0, dpr = Math.min(2, devicePixelRatio || 1);
@@ -387,28 +444,34 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     if (dive >= 0.5) { drawHorizon(P0, W, H); return; }
     const zoomIn = 1 + 7 * (dive * 2) ** 3;                // al entrar en Horizonte, la cámara se acerca a la Tierra
     const k = sky(), P1 = target || P0;
-    const e = ease(m), S = lerp(P0.S * zoom, P1.S, e) * zoomIn, cx = lerp(P0.x, P1.x, e), cy = lerp(P0.y, P1.y, e) + (zoomIn - 1) * P0.S * zoom * EARTH, persp = 1 - e;
+    const e = ease(m), S = lerp(P0.S * zoom, P1.S, e) * zoomIn, pk = P0.S * zoom * clamp(1 - dive * 2, 0, 1), cx = lerp(P0.x + pan.x * pk, P1.x, e), cy = lerp(P0.y + pan.y * pk, P1.y, e) + (zoomIn - 1) * P0.S * zoom * EARTH, persp = 1 - e;
     const flat = chartCam(k.asc, k.armc, lat, eps), f = ease(follow);
     const free = f > 0 ? blendCam(orbitCam(cam.az, cam.el), followCam(flat, tilt.x, tilt.y), f) : orbitCam(cam.az, cam.el);
     const M = blendCam(free, flat, e);
     const local = clamp(1 - m * 1.7, 0, 1);              // lo que es del lugar (horizonte, meridiano, Tierra) se va yendo
     const pr = (v) => { const z = dot(v, M[2]), f = DIST / (DIST - z * persp); return [cx + S * f * dot(v, M[0]), cy - S * f * dot(v, M[1]), z]; };
-    const ecl = (lon, r = 1, b = 0) => mul(toLocal(lon, b, k.armc, lat, eps), r);
+    const ecl = fastEcl(k.armc, eps), eqL = axes((x, y, z) => eqToLocal(x, y, z, k.armc, lat));
     const eqv = (ra, dec, r = 1) => mul(eqToLocal(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec), k.armc, lat), r);
     const near = M[2][2] >= 0 ? 1 : -1;                  // qué mitad queda del lado de quien mira: la de arriba o la de abajo del horizonte
     const dim = (...keys) => (!sel || sel === "houses" || keys.includes(sel) || m > 0 ? 1 : 0.22);
     const items = [];                                     // { n: mitad cercana, z, f }
-    const add = (v, f, dz = 0) => items.push({ n: v[2] * near >= 0, z: dot(v, M[2]) + dz, f });
+    // (`top`: siempre por delante del plano del horizonte, para que no cambie de golpe al cruzarlo)
+    const add = (v, f, dz = 0, top = false) => items.push({ n: top || v[2] * near >= 0, z: dot(v, M[2]) + dz, f });
 
-    // las estrellas más brillantes, en su lugar real
-    if (pal.dark && local > 0) for (const st of starsNow) {
-      if (st.mag > 3.4) continue;
-      const p = pr(mul(eqToLocal(...st.v, k.armc, lat), 2.6)), r = clamp(2.5 - st.mag * 0.42, 0.9, 3);
-      if (p[2] < 0.2) { g.globalAlpha = local * clamp(0.85 - st.mag * 0.13, 0.3, 0.9); g.fillStyle = "#CFE2F5"; g.fillRect(p[0] - r / 2, p[1] - r / 2, r, r); }
+    // el fondo: la Vía Láctea y las estrellas más brillantes, en su lugar real (discreto en Simbólica, protagonista en Naturalista)
+    const ast = style === "ast";
+    if (pal.dark && local > 0) {
+      milky(W, H, local * (ast ? 0.36 : 0.17), (v) => { const p = pr(eqL(v[0], v[1], v[2], 2.6)); return p[2] > 0.2 ? null : [p[0], p[1], S * 2.6 * DIST / (DIST - p[2] * persp) * D, 1]; });
+      const lim = ast ? 4.2 : 3.4;
+      for (const st of starsNow) {
+        if (st.mag > lim) continue;
+        const p = pr(eqL(st.v[0], st.v[1], st.v[2], 2.6)), r = clamp(2.5 - st.mag * 0.42, 0.9, 3) * (ast ? 1.15 : 1);
+        if (p[2] < 0.2) { g.globalAlpha = local * clamp(0.85 - st.mag * 0.13, 0.3, 0.9) * (ast ? 1 : 0.75); g.fillStyle = "#CFE2F5"; g.fillRect(p[0] - r / 2, p[1] - r / 2, r, r); }
+      }
     }
     g.globalAlpha = 1;
     // un círculo del cielo, en cuatro trazos (adelante o atrás, arriba o abajo del horizonte); lo de abajo, punteado
-    const ring = (fn, color, w, al, { N = 120, dash = true } = {}) => {
+    const ring = (fn, color, w, al, { N = 120, dash = true, glow = 0 } = {}) => {
       const parts = [null, null, null, null];
       let a = fn(0), p = pr(a), was = -1;
       for (let i = 1; i <= N; i++) {
@@ -422,6 +485,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
         const hidden = id >= 2, back = id % 2 === 1;
         items.push({ n: (hidden ? -1 : 1) === near, z: back ? -0.99 : 0.99, f: () => {
           g.globalAlpha = al * (hidden ? 0.6 : 1) * (back ? 0.5 : 1); g.strokeStyle = color; g.lineWidth = w * (back ? 0.8 : 1); g.lineCap = "butt"; g.lineJoin = "round";
+          if (glow) { const a0 = g.globalAlpha, w0 = g.lineWidth; for (const [f, a1] of [[5.5, 0.1], [2.8, 0.17]]) { g.globalAlpha = a0 * a1 * glow; g.lineWidth = w0 * f; g.stroke(path); } g.globalAlpha = a0; g.lineWidth = w0; }
           if (hidden && dash) g.setLineDash([S * 0.028, S * 0.024]);
           g.stroke(path); g.setLineDash([]);
         } });
@@ -454,40 +518,86 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     }
 
     if (turn && local > 0) {                              // el rastro del aro: dónde estuvo a cada hora, y los bordes de la franja
-      const sw = swept(), at0 = (lon, min) => toLocal(lon, 0, turn.armc + min * SIDEREAL, lat, eps), gold = css3(mix(pal.sun, pal.bg, 0.12));
+      const sw = swept(), at0 = (lon, min) => toLocal(lon, 0, turn.armc + min * SIDEREAL, lat, eps), gold = css3(mix(pal.gold, pal.bg, 0.12));
       for (let h = 0; h * 60 <= sw; h++) ring((u) => at0(u * 360, h * 60), gold, 1, local * 0.5, { N: 72, dash: false });
       const N = Math.max(2, Math.ceil(sw / 12));
-      if (sw > 1) for (const lon of [90, 270]) ring((u) => at0(lon, u * sw), css3(pal.sun), 2.6, local, { N, dash: false });
+      if (sw > 1) for (const lon of [90, 270]) ring((u) => at0(lon, u * sw), css3(pal.gold), 2.6, local, { N, dash: false });
       for (const lon of [90, 270]) {
         const v = ecl(lon, 1.0), p = pr(v), q2 = pr(ecl(lon, 1.12));
-        add(v, () => { g.globalAlpha = local; g.fillStyle = css3(pal.sun); g.strokeStyle = css3(pal.bg); g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 6.5, 0, 7); g.fill(); g.stroke(); text(lon === 90 ? "0° Cáncer" : "0° Capricornio", q2, 12, css3(pal.sun), local * (p[2] < 0 ? 0.65 : 1)); }, 0.25);
+        add(v, () => { g.globalAlpha = local; g.fillStyle = css3(pal.gold); g.strokeStyle = css3(pal.bg); g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 6.5, 0, 7); g.fill(); g.stroke(); text(lon === 90 ? "0° Cáncer" : "0° Capricornio", q2, 12, css3(pal.gold), local * (p[2] < 0 ? 0.65 : 1)); }, 0.25);
       }
     }
 
-    // el anillo de signos: cuñas opacas (lo que está bajo el horizonte, apagado hacia el fondo), cortadas justo en Asc y Dsc
+    // la eclíptica. Simbólica: una banda de cristal con canto, como el aro de una esfera armilar; Naturalista: la línea y sus divisiones. La línea dorada
+    // va siempre en el radio 1, que es donde cruza de verdad el horizonte y el meridiano. Al pasar a la carta, la banda toma los colores de la rueda.
+    const picked = sel && BODY[sel] ? k.bodies.find((b) => b.id === sel) : null, lit = picked ? Math.floor(norm(picked.lon) / 30) : -1;
+    const eDim = picked ? 0.6 : dim("ecliptic", "horizon", "meridian", "planets", "sunpath", ...ANGLES);
+    // cuánto se apaga con la altura: de a poco, desde un poco arriba del horizonte hasta bien abajo
+    const sink = (v) => { const u = clamp((0.1 - v[2] / (Math.hypot(...v) || 1)) / 0.42, 0, 1); return local * u * u * (3 - 2 * u); };
     if (on.ecliptic || m > 0) {
-      const al = (on.ecliptic ? 1 : clamp(m * 3, 0, 1)) * dim("ecliptic", "horizon", "meridian", "planets", "sunpath", ...ANGLES);
-      const cuts = [...Array.from({ length: 72 }, (_, i) => i * 5), k.asc, k.dsc].sort((a, b) => a - b);
-      cuts.forEach((a, i) => {
-        const b = i + 1 < cuts.length ? cuts[i + 1] : 360;
-        if (b - a < 1e-6) return;
-        const mid = ecl((a + b) / 2, 0.94), hid = mid[2] < 0 ? local : 0, sg = Math.floor((a + b) / 60) % 12;
-        const c = css3(mix(pal.bg, pal.signs[sg % 4], lerp(1, 0.48, hid) * lerp(0.35, 1, al)));
-        const p = [ecl(a, 1), ecl(b, 1), ecl(b, R1), ecl(a, R1)].map(pr);
-        add(mid, () => { g.globalAlpha = 1; g.fillStyle = g.strokeStyle = c; g.lineWidth = 0.7; g.beginPath(); p.forEach((o, j) => (j ? g.lineTo(o[0], o[1]) : g.moveTo(o[0], o[1]))); g.closePath(); g.fill(); g.stroke(); });
-      });
-      for (let i = 0; i < 12; i++) {
-        const v = ecl(i * 30 + 15, 0.935), p = pr(v), a = pr(ecl(i * 30, 1)), b = pr(ecl(i * 30, R1)), hid = v[2] < 0 ? local : 0;
-        add(ecl(i * 30, 0.93), () => seg(a, b, css3(mix(pal.signs[i % 4], pal.glyph[i % 4], 0.35)), 0.9, al * lerp(1, 0.5, hid)), 0.01);
-        add(v, () => { g.globalAlpha = al * lerp(1, 0.6, hid); glyph(SIGN_SVG[i], p[0], p[1], S * 0.11 * lerp(1, 1 + p[2] * 0.12, persp), css3(pal.glyph[i % 4])); }, 0.05);
+      const band = Math.max(on.ecliptic && !ast ? 1 : 0, clamp(m * 3, 0, 1)), line = on.ecliptic ? local : 0, ppd = S * D, glass = pal.dark ? GLASS : GLASS_DAY;
+      const gl = clamp(S / 340, 0.3, 1), goldC = css3(pal.gold), N0 = ecl(0, 1, 90), side = dot(N0, M[2]) >= 0 ? -1 : 1, thick = 0.028 * side * (1 - e);
+      if (band > 0) {
+        const al = band * lerp(eDim, 1, e), back = (v) => mul([v[0] + N0[0] * thick, v[1] + N0[1] * thick, v[2] + N0[2] * thick], 1);
+        const cuts = [...Array.from({ length: 12 }, (_, i) => i * 30), k.asc, k.dsc].sort((a, b) => a - b);
+        cuts.forEach((a, i) => {
+          const b = i + 1 < cuts.length ? cuts[i + 1] : 360; if (b - a < 1e-6) return;
+          const sg = Math.floor((a + b) / 60) % 12, n = Math.max(1, Math.ceil((b - a) / 3)), lons = Array.from({ length: n + 1 }, (_, j) => a + (b - a) * j / n);
+          const mid = ecl((a + b) / 2, 0.94), up = lit === sg ? 1 : lit >= 0 ? 0.75 : 1, col = mix(glass[sg % 4], pal.signs[sg % 4], e), white = [255, 255, 255];
+          const outer = lons.map((l) => ecl(l, 1)), inner = lons.map((l) => ecl(l, R1)), po = outer.map(pr), pi = inner.map(pr);
+          const path = (A, B) => { const q3 = new Path2D(); A.forEach((o, j) => (j ? q3.lineTo(o[0], o[1]) : q3.moveTo(o[0], o[1]))); for (let j = B.length - 1; j >= 0; j--) q3.lineTo(B[j][0], B[j][1]); q3.closePath(); return q3; };
+          const open1 = (A) => { const q3 = new Path2D(); A.forEach((o, j) => (j ? q3.lineTo(o[0], o[1]) : q3.moveTo(o[0], o[1]))); return q3; };
+          const tone = (v, lift = 0) => css3(mix(pal.bg, mix(col, white, lift), lerp(1, 0.4, sink(v))));
+          const depth = lerp(clamp(0.8 + pr(mid)[2] * 0.12, 0.66, 0.9), 1, e) * (pal.dark ? 0.9 : 1), A = pi[0], B = pi[n];
+          // el color corre de una punta a la otra del tramo, así no hay saltos al cruzar el horizonte
+          const grad = (lift) => { const x = lerp(po[0][0], A[0], 0.5), y = lerp(po[0][1], A[1], 0.5), x2 = lerp(po[n][0], B[0], 0.5), y2 = lerp(po[n][1], B[1], 0.5), G = g.createLinearGradient(x, y, x2, y2); for (const u of [0, 0.5, 1]) G.addColorStop(u, tone(ecl(lerp(a, b, u)), lift)); return G; };
+          if (Math.abs(thick) > 0.004) {                  // el canto: afuera y adentro
+            const bo = outer.map((v) => pr(back(v))), bi = inner.map((v) => pr(back(v))), ro = path(po, bo), ri = path(pi, bi), eo = open1(bo), ei = open1(bi);
+            add(mul(mid, 1), () => {
+              g.globalAlpha = al * up * depth * 0.62; g.fillStyle = tone(mid, 0.12); g.fill(ro); g.fill(ri);
+              g.globalAlpha = al * up * 0.35 * lerp(1, 0.4, sink(mid)); g.strokeStyle = goldC; g.lineWidth = 0.8; g.stroke(eo); g.stroke(ei);
+            }, -0.02);
+          }
+          const face = path(po, pi), hi = open1(lons.map((l) => pr(ecl(l, 0.978)))), lo = open1(lons.map((l) => pr(ecl(l, R1 + 0.012)))), wide = S * 0.13;
+          add(mid, () => {
+            g.globalAlpha = al * depth * up; g.fillStyle = grad(lit === sg ? 0.28 : 0); g.fill(face);
+            if (e < 1) {                                  // el brillo del cristal: claro junto al borde de afuera, más hondo adentro
+              const f1 = (1 - e) * al * up * lerp(1, 0.45, sink(mid)); g.lineCap = "butt"; g.lineJoin = "round";
+              g.strokeStyle = "#fff"; g.globalAlpha = f1 * (pal.dark ? 0.16 : 0.3); g.lineWidth = wide * 0.28; g.stroke(hi);
+              g.strokeStyle = pal.dark ? "#04101E" : css3(pal.ink); g.globalAlpha = f1 * (pal.dark ? 0.26 : 0.08); g.lineWidth = wide * 0.2; g.stroke(lo);
+            }
+          });
+        });
+        for (let i = 0; i < 12; i++) {
+          const v = ecl(i * 30 + 15, 0.935), p = pr(v), a = pr(ecl(i * 30, 1)), b = pr(ecl(i * 30, R1)), dv = ecl(i * 30, 0.93), sk = sink(dv);
+          add(dv, () => seg(a, b, css3(mix(mix(pal.gold, pal.bg, 0.05), mix(pal.signs[i % 4], pal.glyph[i % 4], 0.35), e)), lerp(1.5, 0.9, e), al * lerp(1, 0.5, sk)), 0.01);
+          add(v, () => { g.globalAlpha = al * lerp(1, 0.62, sink(v)); glyph(SIGN_SVG[i], p[0], p[1], S * lerp(0.1, 0.11, e) * lerp(1, 1 + p[2] * 0.12, persp), css3(pal.dark ? pal.glyph[i % 4] : mix(pal.ink, pal.glyph[i % 4], e))); }, 0.3, true);
+        }
+        // la graduación, en el borde de adentro: de 10° en 10°, de 5° en 5° y, si hay lugar, grado por grado; con más lugar, los números
+        const fine = Math.max(clamp((ppd - 2.6) / 1.4, 0, 1), e), marks = [{}, {}];
+        for (let d = 0; d < 360; d++) {
+          const one = d % 5 !== 0; if (one && !fine) continue;
+          const len = (d % 10 === 0 ? 9 : d % 5 === 0 ? 6 : 3.5) / 310, v = ecl(d, R1), p = pr(v), r1 = pr(mul(v, (R1 - len) / R1)), id = (v[2] * near >= 0 ? 0 : 2) + (p[2] < 0 ? 1 : 0);
+          const path = marks[one ? 1 : 0][id] ||= new Path2D(); path.moveTo(p[0], p[1]); path.lineTo(r1[0], r1[1]);
+        }
+        marks.forEach((set, one) => Object.entries(set).forEach(([id, path]) => items.push({ n: id < 2, z: id % 2 ? -0.98 : 0.0001, f: () => { g.globalAlpha = al * 0.8 * (one ? fine : 1); g.strokeStyle = css3(pal.ink2); g.lineWidth = one ? 0.8 : 1; g.stroke(path); } })));
+        const nums = clamp((ppd - 4.4) / 1.2, 0, 1) * (1 - e);
+        if (nums > 0) for (let d = 10; d < 360; d += 10) if (d % 30) {
+          const v = ecl(d, R1 + 0.024), p = pr(v), q1 = pr(ecl(d, 1)), wide1 = Math.hypot(q1[0] - p[0], q1[1] - p[1]) / (S * 0.105);      // (muy de costado no se leen)
+          const nx = pr(ecl(d + 10, R1 + 0.024)); if (Math.hypot(nx[0] - p[0], nx[1] - p[1]) < 30) continue;      // (ni amontonados)
+          if (wide1 > 0.5) add(v, () => { g.globalAlpha = al * nums * clamp((wide1 - 0.5) * 12, 0, 1) * 0.92 * lerp(1, 0.6, sink(v)); g.font = `600 ${clamp(S * 0.03, 9.5, 15)}px ${pal.font}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = css3(pal.dark ? pal.glyph[Math.floor(d / 30) % 4] : pal.ink); g.fillText(String(d % 30), p[0], p[1]); }, 0.28, true);
+        }
       }
-      const marks = [null, null, null, null];                // graduación de 1°, 5° y 10°, como en la rueda
-      for (let d = 0; d < 360; d++) {
-        const len = (d % 10 === 0 ? 9 : d % 5 === 0 ? 6 : 3.5) / 310, v = ecl(d, R1), p = pr(v), r = pr(mul(v, (R1 - len) / R1));
-        const path = marks[(v[2] * near >= 0 ? 0 : 2) + (p[2] < 0 ? 1 : 0)] ||= new Path2D();
-        path.moveTo(p[0], p[1]); path.lineTo(r[0], r[1]);
+      if (line > 0) {
+        const al = line * eDim * (1 - e);
+        ring((u) => ecl(u * 360), goldC, sel === "ecliptic" ? 2.8 : ast ? 2 : 1.7, al, { N: 180, dash: false, glow: (pal.dark ? (ast ? 1.25 : 1) : 0.5) * gl });
+        if (ast) {                                        // las divisiones y los símbolos, chicos, afuera de la línea
+          const step = ppd > 7 ? 1 : ppd > 3.4 ? 5 : 10;
+          for (let d = 0; d < 360; d += step) { const len = d % 30 === 0 ? 0.034 : d % 10 === 0 ? 0.017 : d % 5 === 0 ? 0.011 : 0.006, v = ecl(d), a = pr(mul(v, 1 - len)), b = pr(mul(v, 1 + len)), sk = lerp(1, 0.5, sink(v)); add(v, () => seg(a, b, goldC, d % 30 === 0 ? 1.8 : 1, al * sk * (d % 30 === 0 ? 1 : 0.75)), 0.02); }
+          for (let i = 0; i < 12; i++) {
+            const v = ecl(i * 30 + 15, 1.085), p = pr(v); add(v, () => { g.globalAlpha = al * lerp(1, 0.55, sink(v)) * (p[2] < 0 ? 0.75 : 1) * (lit >= 0 && lit !== i ? 0.6 : 1); glyph(SIGN_SVG[i], p[0], p[1], clamp(S * 0.066, 14, 34) * (lit === i ? 1.35 : 1), lit === i ? goldC : css3(pal.ink)); }, 0.05, true); }
+        }
       }
-      marks.forEach((path, id) => path && items.push({ n: id < 2, z: id % 2 ? -0.98 : 0.0001, f: () => { g.globalAlpha = al * 0.75; g.strokeStyle = css3(pal.ink2); g.lineWidth = 0.8; g.stroke(path); } }));
     }
 
     // las casas en el plano del aro: los rayos y los números, donde los dibuja la rueda (al pasar a la carta aparecen siempre)
@@ -510,16 +620,17 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       const vis = on.planets || b.id === "sun" ? 1 : clamp(m * 3, 0, 1);
       let lon = b.lon + base.off[b.id];
       if (wheelDisp && b.id in wheelDisp) lon += angDiff(k.asc + wheelDisp[b.id], lon) * e;
-      const bl = (b.blat || 0) * (1 - e), v = ecl(lon, RP, bl), p = pr(v), foot = pr(ecl(b.lon, R1 - 0.012)), hid = v[2] < 0 ? local : 0;
+      const bl = (b.blat || 0) * (1 - e), v = ecl(lon, RP, bl), p = pr(v), fv = ecl(b.lon, lerp(1, R1 - 0.012, on.ecliptic ? e : 1)), foot = pr(fv), hid = sink(v);
       const r = S * (27.5 / 620) * lerp(1.18, 1, e) * lerp(1, 1 + p[2] * 0.12, persp);
       const al = vis * dim("planets", b.id, ...(b.id === "sun" ? ["sunpath"] : [])) * lerp(1, 0.62, hid);
       add(v, () => {
         if (b.id === "sun" && pal.dark && local > 0) { const gr = g.createRadialGradient(p[0], p[1], r, p[0], p[1], r * 2.6); gr.addColorStop(0, "rgba(243,210,123,.45)"); gr.addColorStop(1, "rgba(243,210,123,0)"); g.globalAlpha = al * local; g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r * 2.6, 0, 7); g.fill(); }
-        seg(p, foot, css3(pal.ink2), 0.9, al * 0.7);
+        seg(p, foot, css3(mix(pal.ink2, pal.gold, on.ecliptic ? 0.55 * (1 - e) : 0)), sel === b.id ? 1.8 : 1.1, al * lerp(0.95, 0.7, e));
         g.globalAlpha = 1; g.fillStyle = css3(pal.bg); g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill();
         g.globalAlpha = al; g.fillStyle = pal.body[b.id][0]; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill();
         if (BODY_SVG[b.id]) glyph(BODY_SVG[b.id], p[0], p[1], r * 1.32, pal.body[b.id][1], 2);
-      }, 0.03);
+      }, lerp(0.62, 0.03, e), true);
+      if (on.ecliptic && local > 0) add(fv, () => { if (pal.dark) shine(foot, (sel === b.id ? 17 : 9) * clamp(S / 340, 0.5, 1), pal.gold, al * local * 0.8); g.globalAlpha = al * local; g.fillStyle = css3(mix(pal.gold, pal.dark ? [255, 255, 255] : pal.gold, 0.45)); g.beginPath(); g.arc(foot[0], foot[1], (sel === b.id ? 4 : 2.6) * clamp(S / 300, 0.6, 1), 0, 7); g.fill(); }, 0.2, true);
       if (m === 0) pick.push({ id: b.id, x: p[0], y: p[1], r: Math.max(16, r) });
     }
     if (track !== null && local > 0) {                     // el grado que sigue la guía
@@ -568,12 +679,16 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     }
     for (const id of turn ? ["asc"] : ANGLES) {
       const v = ecl(k[id]), p = pr(v), al = dim(id, id === "asc" || id === "dsc" ? "horizon" : "meridian", "ecliptic"), main = id === "asc";
-      const dx = p[0] - cx, dy = p[1] - cy, n = Math.hypot(dx, dy) || 1, off = sel === id ? 27 : 23;
+      const dx = p[0] - cx, dy = p[1] - cy, n = Math.hypot(dx, dy) || 1, off = (sel === id ? 27 : 23);
+      if (local > 0) shine(p, (main ? 30 : id === "dsc" ? 22 : 18) * clamp(S / 340, 0.6, 1), main || id === "dsc" ? pal.horizon : pal.gold, al * local * (pal.dark ? 1 : 0.55) * (main ? 1 : id === "dsc" ? 0.5 : 0.6));
       g.globalAlpha = al; g.fillStyle = css3(pal.bg); g.strokeStyle = css3(main ? pal.horizon : pal.ink); g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], sel === id ? 7 : 5, 0, 7); g.fill(); g.stroke();
-      const lp = n < 0.35 * S ? [p[0], p[1] - off] : [p[0] + dx / n * (off + Math.abs(dx / n) * 8), p[1] + dy / n * off];
+      const w0 = clamp((n / S - 0.2) / 0.3, 0, 1), side = w0 * w0 * (3 - 2 * w0), ux = dx / n * side, uy = lerp(-1, dy / n, side), un = Math.hypot(ux, uy) || 1;      // cerca del centro, arriba; hacia el borde, hacia afuera
+      let far = [0, 0]; if (ast && on.ecliptic) { const q0 = pr(ecl(k[id], 1.085)), a = q0[0] - p[0], b = q0[1] - p[1] - 1.5, l = Math.hypot(a, b) || 1, o2 = l + clamp(S * 0.033, 7, 17) + 14; far = [a / l * (o2 + Math.abs(a / l) * 10), b / l * o2]; }      // en Naturalista, justo afuera de los símbolos
+      const lk = ast && on.ecliptic ? local : 0, lx = p[0] + lerp(ux / un * (off + Math.abs(ux / un) * 8), far[0], lk), lp = [local > 0 ? clamp(lx, Math.min(p[0], 24), Math.max(p[0], W - 24)) : lx, p[1] + lerp(uy / un * off, far[1], lk)];
       text(LABEL[id], lp, sel === id ? 17 : 15, css3(main ? pal.horizon : pal.ink), al, 600);
       if (m === 0) pick.push({ id, x: p[0], y: p[1], r: 18 }, { id, x: lp[0], y: lp[1], r: 18 });
     }
+    if (picked && local === 1 && !turn) { const o = pick.find((x) => x.id === picked.id); if (o) text(`${BODY[picked.id].name} · ${fmtPos(picked.lon)} ${SIGNS[lit]}`, [o.x, o.y + (o.y > cy ? -1 : 1) * (S * 0.052 + 17)], 14, css3(pal.ink), 1, 600); }
     if (dive > 0) { g.globalAlpha = clamp((dive * 2) ** 2, 0, 1); g.fillStyle = css3(skyColor(altOf(ecl(k.bodies.find((b) => b.id === "sun").lon)))[0]); g.fillRect(0, 0, W, H); }
     g.globalAlpha = 1;
     hits = pick;
@@ -583,7 +698,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   // ---------- la vista «Horizonte» ----------
   function skyColor(h) {
     if (h <= SKY[0][0]) return SKY[0].slice(1);
-    for (let i = 1; i < SKY.length; i++) if (h <= SKY[i][0]) { const a = SKY[i - 1], b = SKY[i], u = (h - a[0]) / (b[0] - a[0]); return [mix(a[1], b[1], u), mix(a[2], b[2], u)]; }
+    for (let i = 1; i < SKY.length; i++) if (h <= SKY[i][0]) { const a = SKY[i - 1], b = SKY[i], u = (h - a[0]) / (b[0] - a[0]); return [1, 2, 3].map((n) => mix(a[n], b[n], u)); }
     return SKY.at(-1).slice(1);
   }
   /** Escala (píxeles por unidad) y altura del horizonte en la pantalla. */
@@ -601,15 +716,26 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     const inView = (p, m2 = 30) => seen(p) && p[0] > -m2 && p[0] < VW + m2 && p[1] > -m2 && p[1] < VH + m2;
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
 
-    // cielo: el color sale de la altura real del Sol, y el resplandor está donde está él
-    const sunB = k.bodies.find((b) => b.id === "sun"), sv = ecl(sunB.lon), h = altOf(sv), [top, low] = skyColor(h);
-    const bgr = g.createLinearGradient(0, y0 - 1.25 * s, 0, y0); bgr.addColorStop(0, css3(top)); bgr.addColorStop(1, css3(low));
+    // cielo: el color sale de la altura real del Sol; el resplandor y los tonos del amanecer y el atardecer, del lado donde está él
+    const sunB = k.bodies.find((b) => b.id === "sun"), sv = ecl(sunB.lon), h = altOf(sv), [top, half, low] = skyColor(h), sunAz = azOf(sv);
+    const up2 = (a) => y0 - s * 2 * Math.tan(a * D / 2), zen = up2(90), bgr = g.createLinearGradient(0, zen, 0, y0);
+    for (const [a, c] of [[90, top], [48, mix(top, half, 0.45)], [24, half], [9, mix(half, low, 0.6)], [2, low], [0, mix(low, half, 0.12)]]) bgr.addColorStop(clamp((up2(a) - zen) / (y0 - zen), 0, 1), css3(c));
     g.globalAlpha = 1; g.fillStyle = bgr; g.fillRect(0, 0, VW, VH);
-    const glow = clamp((h + 18) / 14, 0, 1) * (h > 0 ? clamp(1 - h / 40, 0.35, 1) : 1), sp = pr(sv);
-    if (glow > 0 && seen(sp)) {
-      const r = s * lerp(0.5, 0.95, glow), c = pr(aa(azOf(sv), Math.max(h, 0))), gr = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
-      gr.addColorStop(0, `rgba(255,196,128,${0.62 * glow})`); gr.addColorStop(0.45, `rgba(240,140,110,${0.26 * glow})`); gr.addColorStop(1, "rgba(240,140,110,0)");
-      g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+    // una luz ovalada apoyada en el cielo (centro en acimut y altura; ancho y alto en grados)
+    const halo = (az, alt, w, tall, stops, al) => {
+      const c = pr(aa(az, alt)); if (al <= 0 || c[2] < -0.8) return;
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); for (const [u, col, a] of stops) gr.addColorStop(u, `rgba(${col},${a})`);
+      g.save(); g.translate(c[0], c[1]); g.scale(w * deg, tall * deg); g.globalAlpha = al * clamp((c[2] + 0.8) * 3, 0, 1); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+    };
+    const dusk = h < -1 ? clamp((h + 16) / 13, 0, 1) : clamp(1 - (h + 1) / 13, 0, 1);      // cuánto hay de amanecer o de atardecer
+    halo(sunAz, 0, 105, 34, [[0, "255,150,104", 0.62], [0.35, "244,132,112", 0.4], [0.68, "196,120,150", 0.16], [1, "150,110,160", 0]], dusk);
+    halo(sunAz, 0, 62, 13, [[0, "255,206,120", 0.85], [0.45, "255,178,104", 0.45], [1, "255,150,96", 0]], dusk);
+    halo(sunAz + 180, 9, 95, 11, [[0, "226,150,170", 0.42], [0.6, "206,140,176", 0.16], [1, "200,140,180", 0]], clamp(1 - Math.abs(h + 1.5) / 5, 0, 1));      // enfrente, la franja rosada
+    if (h > -3) halo(sunAz, h, 64, 64, [[0, "255,246,222", 0.75], [0.08, "255,240,206", 0.46], [0.22, "255,238,204", 0.22], [0.45, "255,236,204", 0.09], [0.72, "255,236,206", 0.025], [1, "255,236,206", 0]], clamp((h + 3) / 5, 0, 1));
+    const ast = style === "ast", dark1 = clamp((-h - 9) / 8, 0, 1);
+    if (dark1 > 0) {                                      // la Vía Láctea, recién con el cielo bien oscuro
+      const eqL = axes((x, y, z) => eqToLocal(x, y, z, k.armc, lat));
+      milky(W, H, dark1 * (ast ? 0.52 : mini ? 0.26 : 0.36), (v0) => { const v = eqL(v0[0], v0[1], v0[2]); if (v[2] < -0.06) return null; const p = pr(v); return seen(p) ? [p[0], p[1], deg, clamp(v[2] * 7 + 0.4, 0, 1)] : null; });
     }
     const night = clamp((-h - 4) / 9, 0, 1), starNames = [];      // las estrellas reales: van apareciendo a medida que oscurece
     if (night > 0) {
@@ -617,20 +743,40 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       for (const st of starsNow) {
         const v = eqToLocal(...st.v, k.armc, lat); if (v[2] < 0.015) continue;
         const p = pr(v); if (!inView(p, 0)) continue;
-        if (!st.group) { const r = clamp(2.5 - st.mag * 0.45, 0.65, 3); g.globalAlpha = night * clamp(1.05 - st.mag * 0.15, 0.35, 1); g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); }
+        if (!st.group) { const r = clamp(2.5 - st.mag * 0.45, 0.65, 3); g.globalAlpha = night * clamp(1.05 - st.mag * 0.15, 0.35, 1) * (ast ? 1 : 0.85); g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); }
         if (st.name && night > 0.5) starNames.push([st.name, p[0], p[1] + (st.group ? 26 : 13), "#B9CEE6", 0.65 * night * (sel ? 0.6 : 1)]);
       }
     }
-    // suelo
-    const ground = mix(low, [9, 15, 22], 0.84), gg = g.createLinearGradient(0, y0, 0, y0 + 0.6 * s);
-    gg.addColorStop(0, css3(ground)); gg.addColorStop(1, css3(mix(ground, [4, 8, 13], 0.7)));
-    // en dos capas (silueta.js): lejos, casi del color del cielo; cerca, el suelo. Van por acimut: giran con la vista
-    const [far, near] = skyline(), dx = Math.max(1, VW / 900);
-    g.globalAlpha = 1;
-    for (const [h, fill] of [[far, css3(mix(low, [9, 15, 22], 0.6))], [near, gg]]) {
-      g.fillStyle = fill; g.beginPath(); g.moveTo(-10, VH + 10);
-      for (let x = -10; x <= VW + 10; x += dx) { const a = norm(look.az + 2 * Math.atan((x - cx) / s / 2) / D) / SKYLINE, i = Math.floor(a), u = a - i, n = h.length; g.lineTo(x, y0 - (h[i % n] * (1 - u) + h[(i + 1) % n] * u) * deg); }
-      g.lineTo(VW + 10, VH + 10); g.closePath(); g.fill();
+    // el paisaje, en capas (silueta.js): cuanto más lejos, más del color del cielo. Va por acimut: gira con la vista
+    const land3 = scenery(scene), light = clamp((h + 9) / 17, 0, 1);
+    const warm = dusk * light, shade = (tint, air) => mix(mix(mix(low, [10, 17, 28], lerp(0.9, 0.55, air)), mix(tint, low, air), light), [150, 92, 84], 0.2 * warm);
+    const nearC = land3.sea ? shade([38, 92, 126], 0.1) : shade(land3.layers.at(-1).tint, 0), gg = g.createLinearGradient(0, y0, 0, y0 + 0.42 * s);
+    for (const [u, c] of [[0, nearC], [0.3, mix(nearC, [5, 11, 20], 0.55)], [1, [4, 8, 15]]]) gg.addColorStop(u, css3(c));
+    g.globalAlpha = 1; g.fillStyle = gg; g.fillRect(0, y0 - 0.5, VW, Math.max(0, VH - y0) + 1);
+    // las capas se pintan aparte y se guardan: solo se rehacen si cambia la luz o hacia dónde se mira
+    const z = g.getTransform().a, tallS = Math.ceil(14 * deg), key = [scene, look.az.toFixed(3), s.toFixed(1), VW, z, h > -17 && h < 14 ? Math.round(h * 4) : h > 0 ? "d" + Math.round(h / 3) : "n"].join();
+    const lc = landCv ||= document.createElement("canvas");
+    if (landKey !== key) {
+      landKey = key; const lw = Math.ceil(VW * z), lh = Math.ceil(tallS * z); if (lc.width !== lw || lc.height !== lh) { lc.width = lw; lc.height = lh; }
+      const xs = [], at3 = [], dx = Math.max(1, VW / 900), c2 = lc.getContext("2d"); c2.setTransform(1, 0, 0, 1, 0, 0); c2.clearRect(0, 0, lw, lh); c2.setTransform(z, 0, 0, z, 0, 0);
+      for (let x = -10; x <= VW + 10; x += dx) { xs.push(x); at3.push(norm(look.az + 2 * Math.atan((x - cx) / s / 2) / D) / SKYLINE); }
+      const hAt = (arr, j) => { const i = Math.floor(at3[j]), u = at3[j] - i; return arr[i % arr.length] * (1 - u) + arr[(i + 1) % arr.length] * u; };
+      for (const l of land3.layers) {
+        const tall = 7 * deg, c = shade(l.tint, l.air), fill = c2.createLinearGradient(0, tallS - tall, 0, tallS); fill.addColorStop(0, css3(mix(c, [255, 255, 255], 0.05 * light))); fill.addColorStop(1, css3(mix(c, low, l.air ? 0.3 : 0.06)));
+        const ys = xs.map((_, j) => tallS - hAt(l.h, j) * deg);
+        c2.fillStyle = fill; c2.beginPath(); c2.moveTo(-10, tallS + 0.5); xs.forEach((x, j) => c2.lineTo(x, ys[j])); c2.lineTo(VW + 10, tallS + 0.5); c2.closePath(); c2.fill();
+        if (l.snow) { c2.fillStyle = css3(mix(mix(low, [70, 88, 116], 0.6), mix([246, 249, 253], low, 0.25), light)); c2.globalAlpha = lerp(0.4, 0.9, light); c2.beginPath(); c2.moveTo(-10, ys[0]); xs.forEach((x, j) => c2.lineTo(x, ys[j])); for (let j = xs.length - 1; j >= 0; j--) c2.lineTo(xs[j], Math.max(ys[j], tallS - hAt(l.snow, j) * deg)); c2.closePath(); c2.fill(); c2.globalAlpha = 1; }
+      }
+    }
+    g.drawImage(lc, 0, y0 - tallS + 0.5, lc.width / z, lc.height / z);
+    if (light < 0.75 && land3.lights.length) {            // las ventanas, que se prenden al anochecer
+      const w = clamp(deg * 0.16, 1.2, 5); g.fillStyle = "#FFD58C"; g.globalAlpha = 0.8 * (1 - light / 0.75);
+      for (const [az, alt] of land3.lights) { const da = angDiff(az, look.az); if (Math.abs(da) > 150) continue; const x = cx + s * 2 * Math.tan(da * D / 2); if (x > -5 && x < VW + 5) g.fillRect(x - w / 2, y0 - alt * deg - w * 0.65, w, w * 1.3); }
+      g.globalAlpha = 1;
+    }
+    if (land3.sea) {                                      // el reflejo del Sol o de la Luna, en el agua
+      const mn = k.bodies.find((b) => b.id === "moon"), mv = mn && ecl(mn.lon, mn.blat || 0), src = h > -1 ? [sv, "255,226,170", 0.75 * clamp((h + 1) / 3, 0, 1)] : mv && mv[2] > 0 ? [mv, "226,234,246", 0.5 * (1 - dot(mv, sv)) / 2] : null;
+      if (src && Math.abs(angDiff(azOf(src[0]), look.az)) < 140) { const x = pr(aa(azOf(src[0]), 0))[0]; g.fillStyle = `rgb(${src[1]})`; for (let i = 0; i < 26; i++) { const u = i / 26, w = deg * (1.1 + 4 * u) * (0.55 + 0.45 * Math.abs(Math.sin(i * 2.4))); g.globalAlpha = src[2] * (1 - u) ** 1.5; g.fillRect(x - w + Math.sin(i * 4.1) * deg * 0.5, y0 + 2 + u * deg * 11, 2 * w, 1.6); } g.globalAlpha = 1; }
     }
 
     const curve = (fn, N, color, w, al, dash) => {        // una línea del cielo: lo de abajo del horizonte, punteado
@@ -656,7 +802,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     if (on.meridian) { curve((u) => [0, cos(u * 360 - 90), sin(u * 360 - 90)], 160, "#8FC4FF", sel === "meridian" ? 3.6 : 2.2, dim("meridian", "mc", "ic")); const z = pr([0, 0, 1]); if (inView(z, 0)) { g.globalAlpha = 1; g.fillStyle = "#8FC4FF"; g.beginPath(); g.arc(z[0], z[1], 3.5, 0, 7); g.fill(); text("Cenit", z[0] + 12, z[1], 12, LIGHT, 0.85, 500, "left"); } }
     if (on.houses) for (const l of linesOf(k, 86)) curve((u) => l[Math.round(u * (l.length - 1))], l.length - 1, HOUSE, sel === "houses" ? 2.6 : 1.7, dim("houses") * 0.9);
     if (on.equator) curve((u) => eqv(u * 360, 0), 180, "#CDB0F7", sel === "equator" ? 3 : 1.7, dim("equator"));
-    if (on.sunpath) { const dec = Math.asin(sin(eps) * sin(sunB.lon)) / D; curve((u) => eqv(u * 360, dec), 180, "#FFD27A", sel === "sunpath" ? 3.2 : 1.9, dim("sunpath")); }
+    if (on.sunpath) { const dec = Math.asin(sin(eps) * sin(sunB.lon)) / D; curve((u) => eqv(u * 360, dec), 180, "#F7A8C0", sel === "sunpath" ? 3.2 : 1.9, dim("sunpath")); }
     if (on.axis) for (const z of [1, -1]) { const v = eqv(0, 90 * z), p = pr(v); if (inView(p)) { const al = dim("axis") * (v[2] < 0 ? 0.55 : 1); g.globalAlpha = al; g.strokeStyle = LIGHT; g.lineWidth = 1.6; g.beginPath(); g.arc(p[0], p[1], 6, 0, 7); g.moveTo(p[0] - 11, p[1]); g.lineTo(p[0] + 11, p[1]); g.moveTo(p[0], p[1] - 11); g.lineTo(p[0], p[1] + 11); g.stroke(); text(z > 0 ? "Polo Norte celeste" : "Polo Sur celeste", p[0], p[1] + 20, 12, LIGHT, al); } }
 
     const used = [], tags = {}, signNames = [];
@@ -674,33 +820,47 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       const lon = houseMid(k, i), v = ecl(lon), c = [ecl(lon, 6.5), ecl(lon, -6.5)].map(pr).sort((a, b) => a[1] - b[1]).find((p) => inView(p, -14) && free(p[0], p[1], 64, 24));
       if (c) text(`Casa ${i + 1}`, c[0], c[1], 14.5, HOUSE, dim("houses") * (v[2] < 0 ? 0.7 : 1), 700);
     }
-    for (const b of k.bodies) if (on.planets || b.id === "sun") { const p = pr(ecl(b.lon, b.blat || 0)); if (inView(p)) used.push([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9]); }
+    for (const b of k.bodies) if (on.planets || b.id === "sun") { const p = pr(ecl(b.lon, b.blat || 0)); if (inView(p)) used.push([p[0] - 12, p[1] - 12, p[0] + 12, p[1] + 12]); }
 
-    // la eclíptica: la banda de los signos, con los colores de la rueda, y la línea por donde va el Sol
+    // la eclíptica: la línea por donde va el Sol y, en Simbólica, la banda de los signos, de cristal, para que se vea el cielo a través
+    const picked = sel && BODY[sel] ? k.bodies.find((b) => b.id === sel) : null, lit = picked ? Math.floor(norm(picked.lon) / 30) : -1;
     const planetsOn = k.bodies.filter((b) => on.planets || b.id === "sun");
     if (on.ecliptic) {
-      const al = dim("ecliptic", "horizon", "meridian", "planets", "sunpath", ...ANGLES), HB = 2.1;
-      const cuts = [...Array.from({ length: 72 }, (_, i) => i * 5), k.asc, k.dsc].sort((a, b) => a - b);
-      cuts.forEach((a, i) => {
-        const b = i + 1 < cuts.length ? cuts[i + 1] : 360; if (b - a < 1e-6) return;
-        const mid = ecl((a + b) / 2), q4 = [ecl(a, HB), ecl(b, HB), ecl(b, -HB), ecl(a, -HB)].map(pr);
-        if (!q4.every(seen)) return;
-        g.globalAlpha = al * (mid[2] < 0 ? 0.42 : 0.92); g.fillStyle = css3(pal.signs[Math.floor((a + b) / 60) % 12 % 4]);
-        g.beginPath(); q4.forEach((p, j) => (j ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill();
-      });
-      const marks = new Path2D();
-      for (let d = 0; d < 360; d += 5) { const v = ecl(d, HB), w = d % 30 === 0 ? ecl(d, -HB) : ecl(d, HB - (d % 10 ? 0.45 : 0.8)), a = pr(v), b = pr(w); if (seen(a)) { marks.moveTo(a[0], a[1]); marks.lineTo(b[0], b[1]); } }
-      g.globalAlpha = al * 0.7; g.strokeStyle = LIGHT; g.lineWidth = 1; g.stroke(marks);
-      curve((u) => ecl(u * 360), 240, GOLD, sel === "ecliptic" ? 2.8 : 1.5, al * 0.9);
+      const al = picked ? 0.75 : dim("ecliptic", "horizon", "meridian", "planets", "sunpath", ...ANGLES), HB = 1.35, day = 1 - night;
+      if (!ast) {
+        const cuts = [...Array.from({ length: 72 }, (_, i) => i * 5), k.asc, k.dsc].sort((a, b) => a - b), parts = {};
+        cuts.forEach((a, i) => {                           // cada signo, de una sola pieza (arriba y abajo del horizonte): así no se ven las uniones
+          const b = i + 1 < cuts.length ? cuts[i + 1] : 360; if (b - a < 1e-6) return;
+          const q4 = [ecl(a, HB), ecl(b, HB), ecl(b, -HB), ecl(a, -HB)].map(pr); if (!q4.every(seen)) return;
+          const key = `${Math.floor((a + b) / 60) % 12}|${ecl((a + b) / 2)[2] < 0 ? 1 : 0}`, path = parts[key] ||= new Path2D();
+          q4.forEach((p, j) => (j ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1]))); path.closePath();
+        });
+        for (const [key, path] of Object.entries(parts)) { const [sg, below] = key.split("|").map(Number); g.globalAlpha = al * (below ? 0.24 : lerp(0.4, 0.56, day)) * (lit === sg ? 1.25 : 1); g.fillStyle = css3(lit === sg ? mix(GLASS[sg % 4], [255, 255, 255], 0.3) : GLASS[sg % 4]); g.fill(path); }
+        for (const [b, w, a] of [[HB, 1.2, 0.5], [-HB, 1, 0.3], [HB - 0.45, Math.max(1, deg * 0.5), 0.1]]) curve((u) => ecl(u * 360, b), 180, "#fff", w, al * a, false);
+      }
+      const marks = new Path2D(), gm = new Path2D(), step = deg > 15 ? 1 : 5, H1 = ast ? 0.75 : HB;
+      for (let d = 0; d < 360; d += step) {
+        const big = d % 30 === 0, len = big ? 0 : ast ? (d % 10 ? 0.4 : 0.75) : d % 5 ? 0.22 : d % 10 ? 0.35 : 0.6, a = pr(ecl(d, big ? (ast ? 1.6 : HB) : H1)), b = pr(ecl(d, big ? (ast ? -1.6 : -HB) : ast ? -len + (H1 - 0.75) : HB - len)); if (!seen(a) || !inView(a, 60)) continue;
+        const a2 = !big && ast ? pr(ecl(d, len)) : a, path = big || ast ? gm : marks; path.moveTo(a2[0], a2[1]); path.lineTo(b[0], b[1]);
+      }
+      g.lineWidth = 1; g.globalAlpha = al * 0.75; g.strokeStyle = LIGHT; g.stroke(marks); g.lineWidth = 1.4; g.globalAlpha = al * 0.9; g.strokeStyle = GOLD; g.stroke(gm);
+      for (const [f, a1] of [[5, 0.1], [2.6, 0.17], [1, 0.95]]) curve((u) => ecl(u * 360), 240, GOLD, (sel === "ecliptic" ? 2.8 : ast ? 2.1 : 1.6) * f, al * a1, f > 1 ? false : undefined);
+      if (deg > 11.5) for (let d = 10; d < 360; d += 10) if (d % 30) {      // los grados dentro del signo, al acercarse
+        const v = ecl(d), p = pr(ecl(d, HB + 1.15)); if (inView(p, 0) && free(p[0], p[1], 18, 13)) text(String(d % 30), p[0], p[1], 11, GOLD, al * clamp((deg - 11.5) / 2, 0, 1) * (v[2] < 0 ? 0.6 : 0.95), 600);
+      }
       for (let i = 0; i < 12; i++) {                       // el símbolo, en la parte del signo donde no haya un planeta
         let best = 15, far = -1;
         for (const o of [15, 10, 20, 6, 24]) { const near = Math.min(12, ...planetsOn.map((b) => Math.abs(angDiff(b.lon + base.off[b.id], i * 30 + o))), Math.abs(angDiff(k.asc, i * 30 + o)), Math.abs(angDiff(k.mc, i * 30 + o))); if (near > far + 1) { far = near; best = o; } }
-        const v = ecl(i * 30 + best), p = pr(v), size = clamp(deg * 2.9, 13, 34); if (!inView(p)) continue;
-        g.globalAlpha = al * (v[2] < 0 ? 0.6 : 1); glyph(SIGN_SVG[i], p[0], p[1], size, css3(pal.glyph[i % 4]));
-        const n1 = pr(ecl(i * 30 + best, -HB - 2.4)), n2 = pr(ecl(i * 30 + best, HB + 2.4)), nm = n1[1] > n2[1] ? n1 : n2;
-        signNames.push([SIGNS[i], nm[0], nm[1], GOLD, al * (v[2] < 0 ? 0.55 : 0.95)]);
+        if (slide[i] === undefined || still() || !play) slide[i] = best; else if (Math.abs(best - slide[i]) > 0.05) { slide[i] += (best - slide[i]) * 0.09; best = slide[i]; }      // al andar el tiempo, se corre de a poco
+        const v = ecl(i * 30 + best), p = pr(v), size = clamp(deg * 3.1, 16, 38); if (!inView(p)) continue;
+        if (ast) { const o1 = pr(ecl(i * 30 + 15, 3.4)), o2 = pr(ecl(i * 30 + 15, -3.4)), q1 = o1[1] < o2[1] ? o1 : o2, z = clamp(deg * 1.9, 13, 24); if (free(q1[0], q1[1], z, z)) { g.globalAlpha = al * (v[2] < 0 ? 0.55 : 0.95); glyph(SIGN_SVG[i], q1[0], q1[1], z * (lit === i ? 1.3 : 1), lit === i ? GOLD : LIGHT); } continue; }
+        g.globalAlpha = al * (v[2] < 0 ? 0.6 : 1); glyph(SIGN_SVG[i], p[0], p[1], size, LIGHT);
+        const n1 = pr(ecl(i * 30 + best, -HB - 2.8)), n2 = pr(ecl(i * 30 + best, HB + 2.8)), nm = n1[1] > n2[1] ? n1 : n2;
+        if (deg > 11.5) signNames.push([SIGNS[i], nm[0], nm[1], GOLD, al * (v[2] < 0 ? 0.55 : 0.95)]);
       }
     }
+    // debajo del horizonte, todo se va apagando hacia la oscuridad
+    { const fade = g.createLinearGradient(0, y0, 0, y0 + 0.95 * s); fade.addColorStop(0, "rgba(4,8,15,0)"); fade.addColorStop(1, "rgba(4,8,15,.7)"); g.globalAlpha = 1; g.fillStyle = fade; g.fillRect(0, y0, VW, Math.max(0, VH - y0)); }
     const pick = [];
     if (on.horizon) {
       const hi = dim("horizon", "asc", "dsc");
@@ -709,14 +869,24 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     }
     for (const b of planetsOn) {
       const v = ecl(b.lon + (Math.abs(base.off[b.id]) > 0.01 ? base.off[b.id] * clamp(26 / deg / 7, 0, 1) : 0), b.blat || 0), p = pr(v); if (!inView(p)) continue;
-      const r = (b.id === "sun" ? 16 : 13) * clamp(deg / 7, 0.72, 1), al = dim("planets", b.id, ...(b.id === "sun" ? ["sunpath"] : [])) * (v[2] < 0 ? 0.62 : 1);
+      const r = (b.id === "sun" ? 20 : 17) * clamp(deg / 7, 0.72, 1), real = ast && (b.id === "sun" || b.id === "moon" || SEEN_AS[b.id]), al = dim("planets", b.id, ...(b.id === "sun" ? ["sunpath"] : [])) * (v[2] < 0 ? 0.62 : 1);
+      if (sel === b.id && on.ecliptic) { const f = pr(ecl(b.lon)); if (seen(f)) { g.globalAlpha = 1; g.strokeStyle = GOLD; g.lineWidth = 1.6; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(f[0], f[1]); g.stroke(); shine(f, 16, [230, 199, 122], 0.9); g.globalAlpha = 1; g.fillStyle = "#FFF3D2"; g.beginPath(); g.arc(f[0], f[1], 3.4, 0, 7); g.fill(); } }
+      if (real && b.id !== "moon") {                       // como se ve: el Sol, un disco de luz; los planetas, puntos según su brillo, apenas marcados de día
+        if (b.id === "sun") { shine(p, r * 4.2, [255, 226, 160], al * (v[2] < 0 ? 0.35 : 1)); g.globalAlpha = al; g.fillStyle = css3(mix([255, 176, 96], [255, 252, 238], clamp((h + 1) / 12, 0, 1))); g.beginPath(); g.arc(p[0], p[1], r * 0.82, 0, 7); g.fill(); }
+        else {
+          const [color, m0] = SEEN_AS[b.id], mag = magOf(m0, dot(v, sv)), q2 = clamp(3 - mag * 0.5, 1.5, 5) * clamp(deg / 8, 0.8, 1.25), a2 = al * lerp(0.55, clamp(1.1 - mag * 0.07, 0.5, 1), night);
+          if (mag < 2) shine(p, q2 * 4.5, color.match(/\w\w/g).map((c) => parseInt(c, 16)), a2 * lerp(0.3, 0.75, night)); g.globalAlpha = a2; g.fillStyle = color; g.beginPath(); g.arc(p[0], p[1], q2, 0, 7); g.fill();
+        }
+      } else {
       if (b.id === "sun") { const gr = g.createRadialGradient(p[0], p[1], r, p[0], p[1], r * 3); gr.addColorStop(0, "rgba(255,214,130,.55)"); gr.addColorStop(1, "rgba(255,214,130,0)"); g.globalAlpha = al; g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r * 3, 0, 7); g.fill(); }
-      if (b.id === "moon" && epoch === "now") { const w = [0, 1, 2].map((i) => v[i] + sv[i] * 0.04); moonDisc(p, pr(mul(w, 1 / Math.hypot(...w))), dot(v, sv), r * 1.15, al); }
+      if (b.id === "moon" && ast) { const w = [0, 1, 2].map((i) => v[i] + sv[i] * 0.04); moonDisc(p, pr(mul(w, 1 / Math.hypot(...w))), dot(v, sv), r, al, night); }
       else {
         g.globalAlpha = al; g.fillStyle = pal.body[b.id][0]; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill();
         if (BODY_SVG[b.id]) glyph(BODY_SVG[b.id], p[0], p[1], r * 1.32, pal.body[b.id][1], 2);
       }
-      name(BODY[b.id].name, p[0], p[1] - r - 10, LIGHT, al);
+      }
+      const tag = real && b.id !== "sun" && b.id !== "moon" ? 10 : r;
+      if (sel === b.id) text(`${BODY[b.id].name} · ${fmtPos(b.lon)} ${SIGNS[split(b.lon).sign]}`, p[0], p[1] + (on.ecliptic && pr(ecl(b.lon))[1] < p[1] - 2 ? tag + 14 : -tag - 12), 14, LIGHT, 1, 600); else name(BODY[b.id].name, p[0], p[1] - tag - 10, LIGHT, al);
       pick.push({ id: b.id, x: p[0], y: p[1], r: 18 });
     }
     for (const n of [...signNames, ...starNames]) name(...n);
@@ -724,6 +894,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       const p = pr(ecl(track));
       if (inView(p)) { g.globalAlpha = 1; g.fillStyle = HOUSE; g.strokeStyle = "#0A1626"; g.lineWidth = 2.5; g.beginPath(); g.arc(p[0], p[1], 10, 0, 7); g.fill(); g.stroke(); }
     }
+    if (on.ecliptic) for (const id of ["asc", "dsc"]) { const p = pr(ecl(k[id])); if (inView(p)) { shine(p, id === "asc" ? 32 : 22, [95, 224, 228], id === "asc" ? 0.85 : 0.4); if (!tags[id]) { g.globalAlpha = id === "asc" ? 1 : 0.7; g.fillStyle = "#D8FBFC"; g.beginPath(); g.arc(p[0], p[1], id === "asc" ? 3.6 : 2.8, 0, 7); g.fill(); } } }
     for (const id of ANGLES) {
       if (!tags[id]) continue;
       const { p, t2, w, bx, down, by } = tags[id], main = id === "asc", al = dim(id, id === "asc" || id === "dsc" ? "horizon" : "meridian", "ecliptic");
@@ -746,11 +917,17 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     hits = dive === 1 ? pick : [];
   }
   /** La Luna con su fase: la parte iluminada mira hacia el Sol (`to`: un punto un poco más cerca de él; `c`: coseno de la distancia). */
-  function moonDisc(p, to, c, r, al) {
+  /** Magnitud: para los de afuera, de la distancia que corresponde a su ángulo con el Sol (`c`, el coseno), con órbitas redondas: alcanza para el dibujo. */
+  function magOf(m0, c) {
+    if (!Array.isArray(m0)) return m0;
+    const [H0, R] = m0, d = c + Math.sqrt(Math.max(0, R * R - 1 + c * c));
+    return H0 + 5 * Math.log10(R * d);
+  }
+  function moonDisc(p, to, c, r, al, night = 1) {
     g.save(); g.translate(p[0], p[1]); g.rotate(Math.atan2(to[1] - p[1], to[0] - p[0])); g.globalAlpha = al;
-    g.fillStyle = "#3B4757"; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+    g.globalAlpha = al * lerp(0.12, 1, night); g.fillStyle = "#3B4757"; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.globalAlpha = al;      // (de día, la parte oscura no se ve)
     g.fillStyle = "#F4EFD9"; g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); g.ellipse(0, 0, r * Math.abs(c), r, 0, Math.PI / 2, -Math.PI / 2, c > 0); g.closePath(); g.fill();
-    g.strokeStyle = "rgba(244,239,217,.6)"; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); g.restore();
+    g.strokeStyle = "rgba(244,239,217,.6)"; g.globalAlpha = al * lerp(0.35, 1, night); g.lineWidth = 1; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); g.restore();
   }
   /** Mira hacia un punto del cielo (longitud eclíptica) o un acimut, girando por el lado más corto y levantando la vista si hace falta. */
   function lookAt(az, alt = 0) {
@@ -774,7 +951,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   function paintView() {
     qa("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
-    q(".s3-rose").hidden = view !== "horizon"; q(".s3-follow").hidden = view === "horizon";
+    q(".s3-rose").hidden = view !== "horizon"; q(".s3-follow").hidden = view === "horizon"; q(".s3-scene").hidden = view !== "horizon"; q(".s3-cambtn").hidden = view !== "sphere"; q(".s3-cams").hidden = true;
     cv.setAttribute("aria-label", view === "horizon" ? "El cielo visto desde el lugar" : "Esfera del cielo");
     paintTurn();
   }
@@ -825,6 +1002,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   /** Inicio: prende el cielo de ahora en su cuadro (o lo retoma donde estaba). */
   async function startNow() {
     if (open) return;
+    readStyle(); paintLayers();
     open = true; spot = null; m = 0; veil = 1; play = 0;
     if (solo) { fingers.clear(); if (!land) loadLand().then(() => { land = true; need(); }).catch(() => {}); }
     if (solo && base && epoch === "birth") { colors(); paintPlay(); paint(); need(); return; }        // quedó una carta cargada
@@ -993,12 +1171,12 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     else if (sel && BODY[sel]) { const b = sky().bodies.find((x) => x.id === sel); el.innerHTML = b ? `<strong>${esc(BODY[sel].name)}</strong> en ${SIGNS[split(b.lon).sign]} ${fmtPos(b.lon)}.` : ""; }
     else el.textContent = "Tocá un nombre, o un punto de la esfera, para resaltarlo y ver qué es.";
   }
-  function paintLayers() { qa("[data-layer]").forEach((b) => b.setAttribute("aria-checked", String(on[b.dataset.layer]))); }
+  function paintLayers() { q(".s3-scene select").value = scene; qa("[data-style]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.style === style))); qa("[data-layer]").forEach((b) => b.setAttribute("aria-checked", String(on[b.dataset.layer]))); }
   function paintPlay() {
     for (const b of qa("[data-play]")) { const p = +b.dataset.play, act = play === p; b.setAttribute("aria-pressed", String(act)); b.innerHTML = act ? IC_PAUSE : p > 0 ? IC_PLAY : IC_BACK; b.setAttribute("aria-label", act ? "Pausar" : p > 0 ? "Avanzar el tiempo" : "Retroceder el tiempo"); }
   }
   const paintFollow = () => q(".s3-follow").setAttribute("aria-pressed", String(followOn));
-  const remember = () => { try { localStorage.setItem(STORE, JSON.stringify({ layers: turn ? turn.keep : on, follow: turn ? turn.follow : followOn })); } catch { /* sin lugar: no se recuerda */ } };
+  const remember = () => { try { localStorage.setItem(STORE, JSON.stringify({ layers: turn ? turn.keep : on, follow: turn ? turn.follow : followOn, ecl: style, scene })); } catch { /* sin lugar: no se recuerda */ } };
   const select = (id) => { sel = sel === id ? null : id; if (sel && view === "horizon") lookAtPoint(sel); if (sel in on && !on[sel]) { on[sel] = true; if (turn) turn.keep[sel] = true; paintLayers(); } paintSel(); need(); };
   function selectTab(b) {
     for (const x of qa("[role=tab]")) { const a = x === b; x.setAttribute("aria-selected", String(a)); x.tabIndex = a ? 0 : -1; q(`#${x.getAttribute("aria-controls")}`).hidden = !a; }
@@ -1027,6 +1205,11 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       look.az += da * u; look.up += du * u; dirty = true;
       if (Math.abs(da) < 0.05 && Math.abs(du) < 0.002) { look.az = norm(lookTo.az); look.up = lookTo.up; lookTo = null; }
     }
+    if (camTo) {                                         // hacia una de las vistas, girando de a poco
+      camTo.u = clamp(camTo.u + dt / 0.85, 0, 1); const u = ease(camTo.u), a = camTo.from;
+      cam = { az: norm(a.az + angDiff(camTo.az, a.az) * u), el: lerp(a.el, camTo.el, u) }; pan = { x: a.x * (1 - u), y: a.y * (1 - u) }; zoom = lerp(a.zoom, 1, u); dirty = true;
+      if (camTo.u === 1) camTo = null;
+    }
     aimStep(dt || 0.016);
     const goal = followOn ? 1 : 0;
     if (follow !== goal) { follow = still() ? goal : clamp(follow + Math.sign(goal - follow) * dt / 0.9, 0, 1); dirty = true; }
@@ -1036,7 +1219,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       if ((!play && !aim2) || now - painted > 95) { painted = now; paint(); if (turn) paintTurn(); if (aim2) setText(q(".s3-tcap"), aimText()); if (play && sel && !INFO[sel]) paintSel(); }
     }
     else if (aim2 && now - painted > 200) { painted = now; setText(q(".s3-tcap"), aimText()); }      // (quieto no se redibuja, pero el texto puede cambiar)
-    if (play || aim2 || lookTo || latTo !== null || follow !== goal) raf = requestAnimationFrame(frame);
+    if (play || aim2 || lookTo || camTo || latTo !== null || follow !== goal) raf = requestAnimationFrame(frame);
   }
   function setPlay(p) { live = false; if (turn && p > 0 && play !== p && swept() >= TURN) t = turn.t0; if (guide === 1) guideT = t; play = play === p ? 0 : p; paintPlay(); if (play) { clearTimeout(settle); seq++; need(); } else { need(); settleSoon(); } }
   function goLat(v) { if (still()) { lat = v; latTo = null; } else latTo = v; need(); }
@@ -1070,7 +1253,8 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   }
   async function show() {
     if (open || busy) return;
-    open = busy = true; sel = null; play = 0; cam = { ...HOME_CAM }; zoom = 1; fingers.clear(); tilt = { x: 0, y: 0 }; follow = followOn ? 1 : 0; spot = null; dive = 0; view = "sphere"; paintView(); selectTab(q("#s3tab-capas"));
+    readStyle();
+    open = busy = true; sel = null; play = 0; cam = { ...HOME_CAM }; camTo = null; camId = "home"; pan = { x: 0, y: 0 }; zoom = 1; fingers.clear(); tilt = { x: 0, y: 0 }; follow = followOn ? 1 : 0; spot = null; dive = 0; view = "sphere"; paintView(); selectTab(q("#s3tab-capas"));
     box.hidden = false; hooks.onToggle(true);
     reload(); paintPlay(); paintFollow(); paintLayers(); paintSel(); paint();
     if (!land) loadLand().then(() => { land = true; need(); }).catch(() => {});
@@ -1121,31 +1305,38 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   q(".s3-reset").addEventListener("click", () => { if (turn) { endTurn(); return; } play = 0; paintPlay(); if (epoch === "now") { live = true; t = sinceBase(); aimNow(); need(); settleSoon(); return; } t = minutesBetween(base.at, hooks.get().birth); need(); settleSoon(); q(".s3-chart").focus(); });
   q(".s3-chart").addEventListener("click", toChart);
   q(".s3-x").addEventListener("click", toChart);
+  q(".s3-scene select").addEventListener("change", (ev) => { scene = ev.target.value; need(); remember(); });
+  qa("[data-style]").forEach((b) => b.addEventListener("click", () => { if (style === b.dataset.style) return; style = b.dataset.style; paintLayers(); need(); remember(); }));
   qa("[data-layer]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.layer; on[k] = !on[k]; if (turn) turn.keep[k] = on[k]; if (!on[k] && sel === k) { sel = null; paintSel(); } paintLayers(); need(); remember(); }));
   q(".s3-follow").addEventListener("click", () => { endTurn(); followOn = !followOn; tilt = { x: 0, y: 0 }; paintFollow(); remember(); need(); });
   qa("[data-sel]").forEach((b) => b.addEventListener("click", () => select(b.dataset.sel)));
   qa("[role=tab]").forEach((b, i, l) => { b.addEventListener("click", () => selectTab(b)); b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { l = qa("[role=tab]:not([hidden])"); i = l.indexOf(b); const n = l[(i + (e.key === "ArrowRight" ? 1 : l.length - 1)) % l.length]; selectTab(n); n.focus(); } }); });
   document.addEventListener("keydown", (e) => { if (!mini && !solo && e.key === "Escape" && open && !busy && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.querySelector("#cfgPanel")?.hidden !== false) { e.preventDefault(); toChart(); } });
   // girar: arrastrar; un toque sin arrastrar elige lo que haya debajo
-  const fingers = new Map(); let pinch = 0;               // dos dedos: zoom
+  const fingers = new Map(); let pinch = 0, mid = null;   // dos dedos: zoom y mover
   const spread = () => { const [a, b] = [...fingers.values()]; return b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0; };
-  const lift = (e) => { fingers.delete(e.pointerId); pinch = spread(); const [r] = fingers.values(); return r || null; };
+  const middle = () => { const [a, b] = [...fingers.values()]; return b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null; };
+  const lift = (e) => { fingers.delete(e.pointerId); pinch = spread(); mid = middle(); const [r] = fingers.values(); return r || null; };
   cv.addEventListener("pointerdown", (e) => {
     if (busy) return;
     fingers.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, y: e.clientY, far: fingers.size > 1 ? 99 : 0 }; pinch = spread();
+    drag = { x: e.clientX, y: e.clientY, far: fingers.size > 1 ? 99 : 0 }; pinch = spread(); mid = middle();
   });
   cv.addEventListener("pointermove", (e) => {
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (fingers.size > 1) { const n = spread(); if (pinch > 0 && n > 0) zoomBy(n / pinch); pinch = n; return; }
+    if (fingers.size > 1) {
+      const n = spread(), c = middle(); if (pinch > 0 && n > 0) zoomBy(n / pinch); pinch = n;
+      if (mid && c && view === "sphere") panBy(c[0] - mid[0], c[1] - mid[1]); mid = c; return;
+    }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
     if (drag.far > 5) {
       if (aim2) { aim2.fix = norm(aim2.fix - dx / lens(place()).s / D); aim2.since = 0; }      // alinear: se corrige la brújula
       else if (view === "horizon") { lookTo = null; const L = lens(place()); look.az = norm(look.az - dx / L.s / D); look.up = clamp(look.up + dy / L.s, -0.9, 2.2); }
-      else if (followOn) { tilt.x = clamp(tilt.x - dx * 0.35, -70, 70); tilt.y = clamp(tilt.y + dy * 0.35, -90, 90); }
-      else { cam.az = norm(cam.az + dx * 0.4); cam.el = clamp(cam.el + dy * 0.4, -85, 85); }
+      else if (followOn && !e.shiftKey) { tilt.x = clamp(tilt.x - dx * 0.35, -70, 70); tilt.y = clamp(tilt.y + dy * 0.35, -90, 90); }
+      else if (e.shiftKey) panBy(dx, dy);
+      else { camTo = null; camId = null; paintCams(); cam.az = norm(cam.az + dx * 0.4); cam.el = clamp(cam.el + dy * 0.4, -90, 90); }
       need();
     }
   });
@@ -1162,9 +1353,35 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   /** Acerca (k > 1) o aleja la vista que esté abierta. */
   function zoomBy(k) {
     if (busy) return;
-    if (view === "horizon") look.zoom = clamp(look.zoom * k, fieldOf(place()) / maxOf(place()), 3); else zoom = clamp(zoom * k, 0.45, 3);
+    if (view === "horizon") look.zoom = clamp(look.zoom * k, fieldOf(place()) / maxOf(place()), 3); else { camTo = null; zoom = clamp(zoom * k, 0.45, 3); panBy(0, 0); }
     need();
   }
+  /** Mueve la esfera de lugar (sin girarla): cuanto más cerca, más lejos se puede ir; al alejarse vuelve sola al centro. */
+  function panBy(dx, dy) {
+    const k = place().S * zoom, max = clamp((zoom - 0.9) * 1.6, 0, 1.1); let x = pan.x + dx / k, y = pan.y + dy / k; const n = Math.hypot(x, y);
+    if (n > max) { x *= max / n; y *= max / n; }
+    if (dx || dy) camTo = null;
+    pan = { x, y }; need();
+  }
+  function paintCams() { qa("[data-cam]").forEach((b) => b.setAttribute("aria-checked", String(!followOn && b.dataset.cam === camId))); }
+  function goCam(id) {
+    if (busy || view !== "sphere") return;
+    const c = CAMS.find((x) => x[0] === id), to = { az: c[3], el: c[4] };
+    if (followOn) { followOn = false; paintFollow(); remember(); }
+    camId = id; paintCams(); cancelAnimationFrame(zoomTo);
+    if (still()) { cam = to; pan = { x: 0, y: 0 }; zoom = 1; camTo = null; } else camTo = { ...to, u: 0, from: { ...cam, ...pan, zoom } };
+    need();
+  }
+  const cams = q(".s3-cams"), camBtn = q(".s3-cambtn");
+  const openCams = (v) => { cams.hidden = !v; camBtn.setAttribute("aria-expanded", String(v)); if (v) { paintCams(); (cams.querySelector('[aria-checked="true"]') || cams.querySelector("button")).focus(); } };
+  camBtn.addEventListener("click", () => openCams(cams.hidden));
+  cams.addEventListener("click", (e) => { const b = e.target.closest("[data-cam]"); if (b) { goCam(b.dataset.cam); openCams(false); camBtn.focus(); } });
+  cams.addEventListener("keydown", (e) => { const l = [...cams.querySelectorAll("button")], i = l.indexOf(document.activeElement), d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0; if (d) { e.preventDefault(); l[(i + d + l.length) % l.length].focus(); } else if (e.key === "Escape") { e.preventDefault(); openCams(false); camBtn.focus(); } });
+  document.addEventListener("pointerdown", (e) => { if (!cams.hidden && !e.target.closest(".s3-cams, .s3-cambtn")) openCams(false); });
+  if (!mini) document.addEventListener("keydown", (e) => {      // en la compu, con el número
+    if (!open || view !== "sphere" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || document.querySelector("dialog[open]") || e.target.closest?.('input:not([type="range"]), textarea, select, [contenteditable="true"]')) return;
+    const c = CAMS.find((x) => x[5] === e.key); if (c) { goCam(c[0]); openCams(false); }
+  });
   let zoomTo = 0;
   function zoomStep(k) {                                  // con los botones: en unos cuadros, no de golpe
     cancelAnimationFrame(zoomTo);
@@ -1181,7 +1398,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   qa("[data-epoch]").forEach((b) => b.addEventListener("click", () => { if (busy) return; if (b.dataset.epoch === "now") goNow(); else if (solo && (epoch === "birth" || !hooks.get().loaded)) hooks.pick(b); else if (epoch === "now") goBirth(); }));
   q("#s3-ver").addEventListener("click", (e) => { const b = e.target.closest("[data-see]"); if (b) { select(b.dataset.see); paintSee(); } });
   qa("[data-guide]").forEach((b) => b.addEventListener("click", () => startGuide(b.dataset.guide, 0)));
-  cv.addEventListener("dblclick", () => { if (mini) { aimNow(); need(); return; } if (view === "horizon") { look.zoom = 1; lookAt(90); return; } cam = { ...HOME_CAM }; zoom = 1; tilt = { x: 0, y: 0 }; need(); });
+  cv.addEventListener("dblclick", () => { if (mini) { aimNow(); need(); return; } if (view === "horizon") { look.zoom = 1; lookAt(90); return; } if (followOn) { tilt = { x: 0, y: 0 }; pan = { x: 0, y: 0 }; zoom = 1; need(); } else goCam("home"); });
   new ResizeObserver(() => { spot = null; if (open && !busy) need(); }).observe(box);
   new MutationObserver(() => { if (open) requestAnimationFrame(() => { if (open) { colors(); spot = null; need(); } }); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look", "data-tint", "data-font", "style"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (open) { colors(); need(); } });

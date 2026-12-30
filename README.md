@@ -124,7 +124,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     tres cielos (0, 12 y 24 h) en Greenwich y se interpolan en el navegador: el lugar no se manda.
     **Superponer una carta** (solo en «Mapa»): los planetas natales de la carta elegida van en el borde, con un aro, afuera de los de hoy;
     abajo dice los contactos más exactos (menos de 1°) y, al tocar uno natal, quién lo toca hoy (menos de 3°). Se recuerda (`carta:homeover`).
-    **El horizonte** tiene una silueta de árboles y casas (`static/silueta.js`), de adorno: no es ningún lugar y gira con la vista.
+    **El horizonte** lleva el paisaje elegido en Cielo 3D (`static/silueta.js`), de adorno: no es ningún lugar y gira con la vista.
     **«Última carta abierta»** es la que tenés abierta (o la última que abriste), con su rueda en chico (`static/mini.js`, con el
     Ascendente a la izquierda), «Abrir carta» y atajos a **Tránsitos**, **Cielo 3D** y **Notas**. **«Mis cartas»**: solapas
     **Recientes** (las 6 que siguen; `carta:recent`), **Favoritas** (todas) y una por cada grupo con cartas; se recuerda la elegida
@@ -573,8 +573,19 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   el recorrido inverso. Los colores de los signos y los planetas se leen de la rueda y de la CSS.
   - **Capas** (se recuerdan en `carta:sky3d`): eclíptica, horizonte, meridiano, planetas, casas, ecuador celeste, eje de la Tierra y
     camino del Sol de hoy. Tocar un nombre, un ángulo o un planeta lo resalta y lo explica.
+  - **Dos estilos** (arriba en «Capas»; se recuerda y vale para la Esfera y el Horizonte). **Simbólica**: la eclíptica es una banda de cristal con
+    los colores de los elementos, y los planetas, el Sol y la Luna van como medallones. **Naturalista**: solo la línea dorada con sus divisiones y
+    símbolos chicos; el Sol es un disco de luz, la Luna muestra su fase y los planetas son puntos según su brillo (aproximado: `SEEN_AS`), apenas
+    marcados de día. En la esfera los medallones quedan en los dos estilos, la línea va en el borde de afuera (el radio 1, donde cruza de verdad
+    el horizonte y el meridiano) y cada planeta se une con un trazo a su grado; la banda tiene canto y graduación de 10°, 5° y 1°, con los números
+    10 y 20 de cada signo si hay lugar. En el Horizonte la línea va por el centro de la banda y el trazo se ve solo con el planeta elegido. Al
+    elegir un planeta se ilumina su signo y se lee su posición. En Inicio siempre es la Simbólica.
+  - **Paisaje** (en «Capas», con el Horizonte a la vista): ciudad, montañas, bosque, mar o llanura (`static/silueta.js`), en capas cuyos colores
+    cambian con la luz; en la ciudad se prenden ventanas y en el mar se refleja el Sol o la Luna. Es de adorno: ninguno es un lugar real.
+  - **La Vía Láctea** está en su lugar real y gira con el cielo: `static/via-lactea.js` guarda manchones de luz sacados de los contornos de
+    brillo de d3-celestial (mapa de José R. Vieira); en el Horizonte aparece recién con el cielo oscuro (Sol 9° bajo el horizonte o más).
   - **Horizonte** (al lado de «Esfera»): el mismo cielo **desde adentro**, parado en el lugar. El horizonte queda recto y los signos
-    suben por el Este. El color del cielo sale de la altura real del Sol; las estrellas son las reales (hasta magnitud 4,2; `stars.js`) y el perfil del suelo es de adorno. N · E · S · O
+    suben por el Este. El color del cielo sale de la altura real del Sol, y los tonos del amanecer y el atardecer van del lado donde está; debajo del horizonte todo se apaga de a poco; las estrellas son las reales (hasta magnitud 4,2; `stars.js`) y el perfil del suelo es de adorno. N · E · S · O
     giran la vista, arrastrar mira alrededor y hacia arriba, el zoom (rueda del mouse, + y −, o dos dedos; también en la esfera) llega a mostrar la bóveda entera, y tocar un ángulo o un planeta lleva la vista a él.
     Siempre con cielo propio (no cambia con el tema). El pase entre las dos vistas es animado.
   - **Casas**: los límites como líneas del cielo del lugar, los rayos y los números (en la esfera) y «Casa N» junto al aro (en el
@@ -588,6 +599,9 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     lista lo que está a la vista y hacia dónde mirar, lo de telescopio y a qué hora sale lo demás (`cielo-ahora.js`); la Luna lleva su fase.
     **La ubicación** se le pide al navegador recién al tocar «Ahora», queda en ese navegador (`carta:here`, redondeada a ~1 km) y **no se manda
     al servidor**: el motor calcula el cielo de Greenwich y acá se lo gira. Sin permiso se usa el lugar de la carta. Necesita https o 127.0.0.1.
+  - **Vistas de la esfera** (botón junto a + y −, o las teclas 1, 2, 3 y 0): **Cuadrantes** (desde el Norte: el horizonte y el meridiano en cruz, con el
+    Este a la izquierda), **Meridiano** (desde el Este), **Desde arriba** (desde el cenit) e **Inicial**. La esfera gira de a poco hasta ahí, se vuelve
+    a centrar y suelta «Seguir la eclíptica». Con zoom, se mueve de lugar con dos dedos o con Shift y arrastrar; al alejarse vuelve sola al centro.
   - **Cámara** (en la esfera): fija en el lugar (el aro se bambolea) o **«Seguir la eclíptica»**: la cámara acompaña al aro, que se ve siempre
     abierto y con el Ascendente a la izquierda, y lo que se bambolea es el horizonte. Arrastrar gira; doble clic la vuelve a su lugar.
   - **Hora**: es la misma de «Mover la hora». Si se mueve acá, la carta queda en esa hora al volver (la guardada no cambia).
