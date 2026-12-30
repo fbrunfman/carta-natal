@@ -12,9 +12,9 @@
 //
 // Un planeta nunca viaja a la casa donde ya está.
 //
-// Con «Entre casas» (prendido de fábrica, en Reglas avanzadas): un planeta cerca de la cúspide de la casa que sigue cuenta
-// también en ella («en las 2 casas»), o solo en ella si está en cúspide; lo mismo que el botón «Entre casas» de la carta
-// (house_reach, con los orbes de Planetas entre casas). Así, «la casa donde está» puede ser una o dos: viaja desde esas
+// Con «Cerca de cúspide» (prendido de fábrica, en Reglas avanzadas): un planeta cerca de la cúspide de la casa que sigue cuenta
+// también en ella («en las 2 casas»), o solo en ella si está en cúspide; lo mismo que el botón «Cerca de cúspide» de la carta
+// (house_reach, con los orbes de Planetas cerca de cúspide). Así, «la casa donde está» puede ser una o dos: viaja desde esas
 // y nunca hacia esas, y el que se intercambia con él por aspecto llega a cada una.
 
 import { BODY, SIGNS, ASPECT, fmtOrb, glyphHTML, signHTML } from "./astro-data.js";
@@ -32,7 +32,7 @@ export const TRIP_ASPECTS = ["conjunction", "opposition", "square", "semisquare"
 export const TRIP_TYPES = ["aspect", "axis", "implied"];
 export const TRIP_TITLES = { aspect: "Por aspecto", axis: "Por eje", implied: "Por implicancia" };
 
-// Valores de fábrica: los cinco aspectos duros; pegado a la cúspide hasta 1° [cúspide angular, otra]; con «Entre casas».
+// Valores de fábrica: los cinco aspectos duros; pegado a la cúspide hasta 1° [cúspide angular, otra]; con «Cerca de cúspide».
 export const TRIP_DEFAULTS = Object.freeze({ asp: Object.freeze([...TRIP_ASPECTS]), cusp: Object.freeze([1, 1]), reach: true });
 /** Los de fábrica de antes (para pasar a los de ahora lo guardado que quedó igual a ellos). */
 export const TRIP_OLD_ASP = ["conjunction", "opposition", "square"];
@@ -60,11 +60,11 @@ const norm180 = (x) => ((((x % 360) + 540) % 360) - 180);
 /**
  * Todos los viajes de una carta natal.
  * @param chart  la respuesta de /api/chart: bodies [{id, lon, house}], aspects [{a, b, type, orb}] (sin filtrar por lo que se muestra), houses.cusps
- * @param cfg    { asp: [tipos de aspecto duros], cusp: [orbe a la cúspide angular, a las otras], reach: con «Entre casas» }
- * @param reach  [{ id, house, also, kind: "pass" | "both" }] los planetas entre casas (de fábrica, chart.house_reach)
+ * @param cfg    { asp: [tipos de aspecto duros], cusp: [orbe a la cúspide angular, a las otras], reach: con «Cerca de cúspide» }
+ * @param reach  [{ id, house, also, kind: "pass" | "both" }] los planetas cerca de cúspide (de fábrica, chart.house_reach)
  * @returns [{ id, from, to, type: "aspect" | "axis" | "implied", via, at }] ordenados por tipo, planeta y casa
- *   from = la casa donde está (con «Entre casas» y en cúspide, la que sigue; en las 2 casas, la suya)
- *   at   = { house, also, kind } si el planeta está entre casas (y via.at, lo mismo del otro, en los viajes por aspecto)
+ *   from = la casa donde está (con «Cerca de cúspide» y en cúspide, la que sigue; en las 2 casas, la suya)
+ *   at   = { house, also, kind } si el planeta está cerca de cúspide (y via.at, lo mismo del otro, en los viajes por aspecto)
  *   via (por aspecto)    { other, aspect, orb }
  *   via (por eje)        { cusp, dist }                  dist = grados con signo del planeta a la cúspide (+ si ya la pasó)
  *   via (por implicancia){ other, aspect, orb, sign }    sign = el signo de la cúspide de la casa `to`

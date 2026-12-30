@@ -150,7 +150,7 @@ export function cleanNotes(data) {
 }
 
 /**
- * Las casas de un planeta: la suya y, con la lógica de «Entre casas» (chart.house_reach, con los orbes de Reglas avanzadas),
+ * Las casas de un planeta: la suya y, con la lógica de «Cerca de cúspide» (chart.house_reach, con los orbes de Reglas avanzadas),
  * también la que sigue si está cerca de su cúspide. [] si el planeta no está en la carta.
  */
 export function housesOf(chart, id) {
@@ -165,7 +165,7 @@ export const noteCount = (notes) => (Array.isArray(notes) ? notes.filter((n) => 
 
 /**
  * ¿La nota toca eso? Lo vincula, o (para un planeta) vincula un aspecto suyo, o (para una casa) vincula un planeta que está
- * en esa casa, también con la lógica de «Entre casas». Así el filtro «casa IV» encuentra también «Marte en IV» y, si Marte
+ * en esa casa, también con la lógica de «Cerca de cúspide». Así el filtro «casa IV» encuentra también «Marte en IV» y, si Marte
  * está al final de la III cerca de la cúspide de la IV, también las notas de Marte.
  */
 export function touches(note, key, chart) {
@@ -339,10 +339,10 @@ export function detectRefs(text, chart, aspects, names = {}) {
       const b = chart.bodies.find((x) => x.id === e.id);
       if (!b) continue;
       const bits = [];
-      // la casa que dice el texto vale si es la suya o, con la lógica de «Entre casas», la que sigue
+      // la casa que dice el texto vale si es la suya o, con la lógica de «Cerca de cúspide», la que sigue
       const hs = housesOf(chart, e.id);
       if ("house" in c && !hs.includes(c.house)) {
-        bits.push(`el texto dice casa ${roman(c.house)}; en la carta está en la ${roman(b.house)}${hs.length > 1 ? ` (y entre casas, en la ${roman(hs[1])})` : ""}`);
+        bits.push(`el texto dice casa ${roman(c.house)}; en la carta está en la ${roman(b.house)}${hs.length > 1 ? ` (y, por estar cerca de la cúspide, en la ${roman(hs[1])})` : ""}`);
       }
       if ("sign" in c && c.sign !== signOf(b.lon)) bits.push(`el texto dice ${signName(c.sign)}; en la carta está en ${signName(signOf(b.lon))}`);
       add(keyPl(e.id), e.at, bits.join(" · "));

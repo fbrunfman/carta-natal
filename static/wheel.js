@@ -350,7 +350,7 @@ export function renderWheel(svg, chart, hooks = {}) {
   }
   s += `<g class="aspects">${lineSvg}</g><g class="amarks">${markSvg}</g>${dotSvg}`;
 
-  // Planetas entre casas (solo en la rueda natal, y si se pidió): se cuenta hacia adelante, así que cada planeta marcado está
+  // Planetas cerca de cúspide (solo en la rueda natal, y si se pidió): se cuenta hacia adelante, así que cada planeta marcado está
   // antes de una cúspide. Si cuenta solo en la casa que sigue («pass»), su pila se dibuja allá, con un borde macizo; si cuenta en las
   // dos («both»), queda su pila en la casa propia y otra, con borde punteado, en la que sigue. Una raya sale de su posición real.
   const reachBy = {};

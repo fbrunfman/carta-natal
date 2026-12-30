@@ -110,7 +110,7 @@
 .s3-moving .s3-panel, .s3-moving .s3-bar, .s3-moving .s3-top, .s3-moving .s3-zoom { opacity: 0; pointer-events: none; }
 .s3-moving .s3-cv { cursor: default; }
 
-/* con el cielo abierto, los botones de la carta (Entre casas, Viajes…) no tienen qué hacer */
+/* con el cielo abierto, los botones de la carta (Cerca de cúspide, Viajes…) no tienen qué hacer */
 :root[data-s3d] .modeacts { visibility: hidden; }
 :root[data-s3d] { overflow: hidden; }
 #sky3dBtn { display: none; }                             /* en la compu está al lado de Sinastría */

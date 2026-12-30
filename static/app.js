@@ -43,7 +43,7 @@ let PLACES = [];
 let mode = "natal";        // natal | transit | syn
 let birth = null;          // lo que había en el formulario al calcular (los tránsitos y la sinastría parten de acá)
 let aspOff = new Set(loadSettings().aspOff);     // tipos de aspecto apagados en Configuración
-// Los planetas entre casas los calcula el servidor. Un servidor de una versión anterior (que seguía abierto al actualizar los
+// Los planetas cerca de cúspide los calcula el servidor. Un servidor de una versión anterior (que seguía abierto al actualizar los
 // archivos) no entiende los orbes elegidos y trae otro cálculo de las casas: no se usa su respuesta y se avisa.
 const reachData = () => (chart?.orbs_v === ORBS_VERSION ? chart.house_reach || [] : []);
 const staleOrbs = () => !!chart && chart.orbs_v !== ORBS_VERSION && (spillOn || !sameOrbs(orbs, ORB_DEFAULTS));
@@ -1367,7 +1367,7 @@ function render() {
   const warnings = [...(mode === "syn" && syn ? syn.warnings
     : mode === "transit" && transit ? [...c.warnings, ...transit.warnings.map((w) => `Fecha del tránsito: ${w}`)]
     : c.warnings)];
-  if (staleOrbs()) warnings.push("El servidor de la app es de una versión anterior: no aplica los orbes de Configuración ni calcula los planetas entre casas. Cerrá la ventana de Carta natal, esperá unos segundos y volvé a abrirla.");
+  if (staleOrbs()) warnings.push("El servidor de la app es de una versión anterior: no aplica los orbes de Configuración ni calcula los planetas cerca de cúspide. Cerrá la ventana de Carta natal, esperá unos segundos y volvé a abrirla.");
   const w = $("#warnings");
   w.hidden = !warnings.length;
   w.replaceChildren(...warnings.map((text) => {
@@ -1415,7 +1415,7 @@ function renderPositions(c) {
   $("#panel-pos").innerHTML = html + "</tbody></table>" + (reach.size ? reachNote() : "");
 }
 
-/** Qué dice «Entre casas» de un planeta: «→ 11» si cuenta en la casa que sigue y no en la suya, «+ 11» si cuenta en las dos. */
+/** Qué dice «Cerca de cúspide» de un planeta: «→ 11» si cuenta en la casa que sigue y no en la suya, «+ 11» si cuenta en las dos. */
 const reachTip = (r) => `${BODY[r.id].name}: a ${fmtOrb(r.dist)} de la cúspide de la casa ${r.also}; ` +
   (r.kind === "pass" ? `cuenta en la ${r.also} y no en la ${r.house}` : `cuenta en las dos, la ${r.house} y la ${r.also}`);
 function reachChip(r) {
@@ -1439,7 +1439,7 @@ function renderHouses(c) {
     const s = split(lon);
     const inside = c.bodies.filter((b) => b.house === i + 1 && !passed.has(b.id))
       .map((b) => `<span class="g" title="${BODY[b.id].name}">${glyphHTML(b.id)}</span>`).join("") +
-      // los que vienen de la casa anterior («Entre casas»): con borde macizo si cuentan solo acá, punteado si cuentan en las dos
+      // los que vienen de la casa anterior («Cerca de cúspide»): con borde macizo si cuentan solo acá, punteado si cuentan en las dos
       reach.filter((r) => r.also === i + 1)
         .map((r) => `<span class="g also ${r.kind}" title="${reachTip(r)}">${glyphHTML(r.id)}</span>`).join("");
     html += `<tr><td class="num" style="text-align:left">${i + 1}</td>
@@ -1908,7 +1908,7 @@ function refText(key) {
   const x = aspectBetween(visAsp(), ...k.ids);
   return x ? `${bodyName(x.a)} ${ASP_WORD[x.type]} ${bodyName(x.b)}` : `${bodyName(k.ids[0])} y ${bodyName(k.ids[1])}`;
 }
-/** La casa de un planeta con la lógica de «Entre casas»: «casa III», «casas III y IV» o «casa III, en cúspide de la IV». */
+/** La casa de un planeta con la lógica de «Cerca de cúspide»: «casa III», «casas III y IV» o «casa III, en cúspide de la IV». */
 function houseWords(b) {
   const r = reachData().find((x) => x.id === b.id);
   if (!r) return `casa ${roman(b.house)}`;
@@ -2267,7 +2267,7 @@ function linkMenuHTML(view, has = (key) => !!edNote?.refs.includes(key)) {
   if (view === "house") return back + chart.houses.cusps.map((lon, i) => {
     const R = reachData();
     const inside = [...chart.bodies.filter((b) => b.house === i + 1).map((b) => bodyName(b.id)),
-      ...R.filter((r) => r.also === i + 1 && chart.bodies.some((b) => b.id === r.id)).map((r) => `${bodyName(r.id)} (entre casas)`)].join(", ");
+      ...R.filter((r) => r.also === i + 1 && chart.bodies.some((b) => b.id === r.id)).map((r) => `${bodyName(r.id)} (cerca de cúspide)`)].join(", ");
     return item(keyHouse(i + 1), `Casa ${roman(i + 1)}`, `Cúspide en ${SIGNS[signOfLon(lon)]}${inside ? ` · ${inside}` : ""}`);
   }).join("");
   if (view === "asp") return back + [...asp].sort((a, b) => a.orb - b.orb).map((x) => item(keyAsp(x.a, x.b),
@@ -3076,7 +3076,7 @@ function paintBar() {
   const cur = mode === "natal" ? mview : mode;
   $("#mbar").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === cur)));
 }
-// -- celular: el botón flotante despliega Entre casas, Viajes e Imprimir (la CSS los ubica arriba de él). Prender o apagar
+// -- celular: el botón flotante despliega Cerca de cúspide, Viajes e Imprimir (la CSS los ubica arriba de él). Prender o apagar
 // no lo cierra (se ve cómo quedó); Imprimir y el filtro de viajes sí. Un puntito avisa si hay algo prendido.
 function setFab(open) {
   const root = document.documentElement;
@@ -3208,7 +3208,7 @@ $("#mbar").addEventListener("click", async (e) => {
     const t = tap; tap = null;
     if (!wheel || !t || !t.type || t.type === "mouse" || e.target.closest?.("#pfi, #noteEd, [data-note], #notePop, #noteLit, #panel-notas, #noteView")) return;      // (dentro de la ficha se lee, no se suelta)
     const hit = target(e.target);
-    // sin lecturas, la explicación de «Entre casas» o del viaje va en la ficha, junto con los aspectos: no se abre además el cartelito
+    // sin lecturas, la explicación de «Cerca de cúspide» o del viaje va en la ficha, junto con los aspectos: no se abre además el cartelito
     if (hit?.inWheel && hit.tip && !interpOn) e.stopPropagation();
     if (hit && t.held === hit.key) release();             // el mismo otra vez
     else if (hit) {                                       // otro, o el primero: queda resaltado hasta soltarlo (no hay un «mouseover» nuevo si el dedo ya estaba ahí)
@@ -3560,7 +3560,7 @@ const cfg0 = initSettings((cfg, what) => {
   tripCfg = cfg.trips;
   if (cfg.tripsOn && !tripsOn) tripReset();
   tripsOn = cfg.tripsOn;
-  if (what === "orbs") { if (birth) run(load); }       // los aspectos y los planetas entre casas los calcula el servidor
+  if (what === "orbs") { if (birth) run(load); }       // los aspectos y los planetas cerca de cúspide los calcula el servidor
   if (what === "spill" && chart) render();
   if ((what === "trips" || what === "tripsOn") && chart) render();
   if (what === "asp" && chart) {         // un tipo de aspecto prendido o apagado: se rehace todo lo que muestra aspectos
@@ -3596,7 +3596,7 @@ function paintCfgSums() {
   $("#cfgWheelGSum").textContent = `Tamaño ${pctTxt(c.wheel)} · ${c.cuspRing ? "con" : "sin"} anillo de cúspides${noteMarksOn ? " · marcas de notas" : ""}`;
   const hs = form.elements.hsys, nAsp = Object.keys(ASPECT).length - c.aspOff.length;
   $("#cfgAspGSum").textContent = `${hs.selectedOptions[0]?.textContent || ""} · ${nAsp === Object.keys(ASPECT).length ? "todos los aspectos" : `${nAsp} de ${Object.keys(ASPECT).length} aspectos`} a la vista`;
-  $("#cfgAdvGSum").textContent = `Planetas entre casas · Viajes de planetas${$("#cfgResetAdv").disabled ? "" : " · con cambios"}`;
+  $("#cfgAdvGSum").textContent = `Planetas cerca de cúspide · Viajes de planetas${$("#cfgResetAdv").disabled ? "" : " · con cambios"}`;
   $("#cfgDataGSum").textContent = syncState().on ? "Sincronizado entre dispositivos · exportar · importar"
     : isPublic() ? "Exportar · importar · tus cartas quedan en este navegador" : "Exportar · importar · dónde se guardan tus cartas";
 }
@@ -4645,7 +4645,7 @@ try {
         if (Array.isArray(r.all)) e.all = r.all.filter((x) => Array.isArray(x) && TRIP_PLANETS.includes(x[0]) && TRIP_PLANETS.includes(x[1]) && ASPECT[x[2]]);
         if (r.av === 2 && e.all) e.av = 2;                    // (antes, `all` venía con el orbe redondeado)
         if (Array.isArray(r.cusps) && r.cusps.length === 12 && r.cusps.every(Number.isFinite)) e.cusps = r.cusps;   // (para buscar la cúspide)
-        if (r.reach && typeof r.reach === "object") {         // «Entre casas»: [la casa que sigue, "pass" | "both"]
+        if (r.reach && typeof r.reach === "object") {         // «Cerca de cúspide»: [la casa que sigue, "pass" | "both"]
           e.reach = Object.fromEntries(Object.entries(r.reach).filter(([id, x]) => TRIP_PLANETS.includes(id) && Array.isArray(x) && x[0] >= 1 && x[0] <= 12 && (x[1] === "pass" || x[1] === "both")));
         }
       }
@@ -4661,7 +4661,7 @@ function findSave() {
   } catch {}
 }
 const posReady = (it) => find.pos.get(it.id)?.sig === trSig(it);                       // los signos
-const fullReady = (it) => posReady(it) && find.pos.get(it.id).csig === cfgSig() && !!find.pos.get(it.id).reach   // también las casas, los aspectos y «Entre casas»
+const fullReady = (it) => posReady(it) && find.pos.get(it.id).csig === cfgSig() && !!find.pos.get(it.id).reach   // también las casas, los aspectos y «Cerca de cúspide»
   && (!!find.pos.get(it.id).cusps || !!it.notime);                                                                // y las cúspides (las sin hora no tienen)
 const aspReady = (it) => fullReady(it) && find.pos.get(it.id).av === 2;                                             // y todos los aspectos, no solo los duros
 
@@ -4676,7 +4676,7 @@ async function retryBusy(call, alive) {
     }
   }
 }
-/** Lo que se guarda de una carta calculada: las longitudes, la casa de cada planeta, sus aspectos duros y «Entre casas». */
+/** Lo que se guarda de una carta calculada: las longitudes, la casa de cada planeta, sus aspectos duros y «Cerca de cúspide». */
 function posEntry(c) {
   const pl = c.bodies.filter((b) => TRIP_PLANETS.includes(b.id));
   const lon = Object.fromEntries([...pl.map((b) => [b.id, b.lon]), ["asc", c.angles.asc], ["mc", c.angles.mc]]);
@@ -4853,7 +4853,7 @@ function placeHits(it, c) {
     if (!Number.isFinite(lon) || split(lon).sign !== +c.sign) return null;
     hits.push(`Cúspide de la casa ${roman(+c.house)} · ${signTxt(lon)}`);
   }
-  // las casas de un planeta: la suya o, con «Entre casas», también (o solo) la que sigue si está cerca de su cúspide
+  // las casas de un planeta: la suya o, con «Cerca de cúspide», también (o solo) la que sigue si está cerca de su cúspide
   const housesOf = (id) => {
     const r = mc.spill ? P.reach?.[id] : null;
     return !r ? [P.house[id]] : r[1] === "pass" ? [r[0]] : [P.house[id], r[0]];

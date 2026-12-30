@@ -336,7 +336,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .wheel .rx { font: 700 calc(10.5px * var(--fw)) var(--sans); text-anchor: middle; fill: var(--hard); }
 .wheel .pl:focus-visible .hit { stroke: var(--focus); stroke-opacity: .35; }
 
-/* planetas entre casas: arco sobre el anillo de las casas hasta la cúspide + circulito con el planeta del otro lado */
+/* planetas cerca de cúspide: arco sobre el anillo de las casas hasta la cúspide + circulito con el planeta del otro lado */
 /* planetas que pasan a otra casa: la pila de siempre, con un borde violeta (macizo si cuentan solo en la casa que sigue, punteado si cuentan en las dos) */
 .wheel .reach-ring { fill: none; stroke: var(--reach); stroke-width: 1.9; pointer-events: none; }
 .wheel .reach-both .reach-ring { stroke-dasharray: 3.4 2.4; }
@@ -1158,7 +1158,7 @@ button.nchip:hover { background: var(--hover); }
 
   /* arriba: la barra reemplaza al selector de modos; los botones de la rueda, chicos y en una fila */
   :root[data-mbar] #modes { display: none; }
-  /* Entre casas, Viajes e Imprimir no ocupan su fila: viven en el botón flotante (.fab), que los despliega hacia arriba */
+  /* Cerca de cúspide, Viajes e Imprimir no ocupan su fila: viven en el botón flotante (.fab), que los despliega hacia arriba */
   :root[data-mbar] .modebar { margin: 0; gap: 0; }
   :root[data-mbar] .modeacts {
     position: fixed; z-index: 41; right: 16px; bottom: calc(146px + env(safe-area-inset-bottom)); margin: 0;
@@ -1832,7 +1832,7 @@ button.nchip:hover { background: var(--hover); }
   :root[data-tbmerge] .tpop { top: calc(100% - 4px); }
 }
 /* si no entra todo, los botones de la carta quedan solo con su ícono (el nombre lo dice el tooltip) */
-@media screen and (min-width: 821px) and (max-width: 1440px) {
+@media screen and (min-width: 821px) and (max-width: 1520px) {
   :root[data-tbmerge] .modeacts .with-ic { font-size: 0; gap: 0; padding: 0 10px; }
   :root[data-tbmerge] .modeacts .with-ic svg { margin: 0; }
   :root[data-tbmerge] .modeacts .nb-count, :root[data-tbmerge] .modeacts .tp-count { font-size: calc(11.5px * var(--fs)); }
@@ -1961,7 +1961,7 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
 .hc-card { position: relative; }
 .seg.modes button { display: inline-flex; align-items: center; gap: 7px; }
 .seg.modes button svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-@media screen and (min-width: 821px) and (max-width: 1440px) {
+@media screen and (min-width: 821px) and (max-width: 1520px) {
   :root[data-tbmerge] .seg.modes button svg { display: none; }
 }
 .primary-pill {
@@ -2220,7 +2220,7 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
   :root[data-pcolor="bn"] .psheet :is(image, img) { filter: grayscale(1); }
 }
 
-/* planetas entre casas: marcas en las tablas y en la leyenda */
+/* planetas cerca de cúspide: marcas en las tablas y en la leyenda */
 .reach-chip { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 9px; border: 1px solid var(--reach); color: var(--reach); font-size: .78em; font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: .08em; }
 .reach-chip.both { border-style: dashed; }
 .reach-note .reach-chip { margin: 0 3px 0 0; }
@@ -2909,7 +2909,7 @@ details.how > .fine { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; ba
 :root[data-look="parch"] .hc-card::before { top: 18px; left: 4px; }
 :root[data-look="parch"] .home-last .hbox-k, :root[data-look="parch"] :is(.home-charts, .home-day) .hbox-k { font-family: var(--garamond); font-size: calc(15px * var(--fs)); letter-spacing: .14em; }
 }
-/* pergamino: los botones prendidos de la carta (Notas, Viajes, Mover la hora, Entre casas) en azul tinta, con su texto */
+/* pergamino: los botones prendidos de la carta (Notas, Viajes, Mover la hora, Cerca de cúspide) en azul tinta, con su texto */
 @media screen {
 :root[data-look="parch"] .modeacts .secondary.compact[aria-pressed="true"],
 :root[data-look="parch"] .modeacts #spillBtn[aria-pressed="true"], :root[data-look="parch"] .modeacts #tripBtn[aria-pressed="true"],

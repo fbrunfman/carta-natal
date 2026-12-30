@@ -67,7 +67,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
 - **Colores** (de fábrica, la paleta «Océano»): tinta sobre celeste muy claro de día (`--bg` #F1F6FA) y sobre azul marino de
   noche (#0B1622); **lo elegido va en azul** (`--accent`, `--accent-2`: modos, pestañas, filtros, botones principales, la
   tarjeta abierta). Se cambian en Configuración → Apariencia → Colores. Los colores
-  de «Entre casas» y «Viajes» prendidos no cambiaron (`--reach`, `--trip`). El **logo** es una estrella de cuatro
+  de «Cerca de cúspide» y «Viajes» prendidos no cambiaron (`--reach`, `--trip`). El **logo** es una estrella de cuatro
   puntas que toma el color de los botones (cambia con la paleta; arriba a la izquierda, lleva al inicio; también es el ícono de la pestaña, `static/icon.svg`; el ícono de
   `Carta natal.app` sigue siendo el de antes).
 - **La barra de arriba** (no hay menú lateral): a la izquierda, el logo y un botón con el nombre de la sección en la que estás
@@ -75,9 +75,9 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   con teclado: flecha abajo abre, flechas, Esc); a la derecha, **«Buscar o cambiar de carta…»** (la misma lista de la lupa
   de la carta; no aparece en la página Carta, que tiene su lupa), el tema (luna/sol: claro u oscuro) y el **engranaje** de la
   Configuración. **En la carta, en pantallas de 900 px o más**, el nombre de la carta, la lupa, la ⓘ, Natal / Tránsitos /
-  Sinastría (con su ícono, desde 1440 px) y los botones de la carta pasan a esa misma fila (`app.js::paintMerge` pone `data-tbmerge` y las medidas
+  Sinastría (con su ícono, desde 1520 px) y los botones de la carta pasan a esa misma fila (`app.js::paintMerge` pone `data-tbmerge` y las medidas
   `--tb-l`, `--tb-r` y `--tb-mb`): así la rueda tiene todo el alto de la pantalla (1600 × 1000: de 840 a 863 px; 1024 × 768:
-  de 504 a 674). Por debajo de 1440 px los botones de la carta quedan solo con su ícono (el nombre está en el tooltip). Los
+  de 504 a 674). Por debajo de 1520 px los botones de la carta quedan solo con su ícono (el nombre está en el tooltip). Los
   datos de nacimiento (fecha, hora, lugar, sistema de casas y la hora UTC) están detrás de la **ⓘ**, con **«Editar los datos»**.
   **En el celular** la barra es solo el ícono de las secciones y el engranaje (se van con el scroll), y la barra de abajo de
   la carta suma **Inicio**.
@@ -147,7 +147,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     - **favoritas** y **por grupo** (un desplegable con cuántas tiene cada uno, «Sin grupo» y **«Editar grupos»** para quitarlos; ver «Grupos», abajo);
     - **por posición y por aspecto**, en **«Filtros»** (con cuántas condiciones hay puestas), que abre un panel con dos solapas:
       *Posiciones* (un planeta, el Ascendente o el Medio Cielo en un signo, en una casa o en los dos; sin planeta, el signo o la casa valen para
-      cualquiera, y **signo y casa juntos buscan la cúspide**: «Casa II en Piscis»; con **«Entre casas»**, un planeta cerca de la cúspide de la casa que
+      cualquiera, y **signo y casa juntos buscan la cúspide**: «Casa II en Piscis»; con **«Cerca de cúspide»**, un planeta cerca de la cúspide de la casa que
       sigue cuenta también en ella, o solo en ella si está en cúspide, con los orbes de *Reglas avanzadas*) y *Aspectos* (conjunción,
       cuadratura, oposición, trígono, sextil o quincuncio, de un planeta con otro o con cualquiera; sin elegir cuál, los duros de los viajes de
       planetas). Los aspectos usan los orbes de Configuración y ahí se pueden **achicar** (5°, 3°, 2° o 1°), no agrandar.
@@ -186,7 +186,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     ve que ese grado es el de la cúspide; el **MC y el IC** van siempre con el grado del lado de la rueda y el rótulo más
     afuera, separados del mandala. **La matriz de aspectos** resalta, al pasar el cursor por una celda, su fila, su columna y
     los dos planetas de la diagonal; los símbolos y los orbes crecen con el ancho. Arriba, **tres niveles**: Natal /
-    Tránsitos / Sinastría más grandes; Entre casas, Viajes y Mover la hora como botones secundarios (en pergamino, sin
+    Tránsitos / Sinastría más grandes; Cerca de cúspide, Viajes y Mover la hora como botones secundarios (en pergamino, sin
     relleno); Notas e Imprimir solo con ícono, separados por una rayita (Notas con su numerito). En pergamino, la pestaña
     elegida lleva un fondo suave en vez de la raya, con más aire cuando la columna es ancha.
     Test: `e2e_escritorio`.
@@ -201,10 +201,10 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     datos de nacimiento (o la fecha del tránsito) y la hora UTC ya no ocupan lugar, se ven al tocar la info (se cierra
     tocándola otra vez o afuera). Si el nombre no entra con los íconos, los íconos pasan arriba del nombre; si el nombre
     solo no entra, se achica (hasta 20 px) y si igual no entra termina en «…» (`app.js::fitTitle`). Test: `e2e_info`.
-    **Entre casas, Viajes e Imprimir viven en un botón flotante** abajo a la derecha (arriba de la barra): al tocarlo se
+    **Cerca de cúspide, Viajes e Imprimir viven en un botón flotante** abajo a la derecha (arriba de la barra): al tocarlo se
     despliegan hacia arriba, con su nombre (Viajes con la flechita del filtro al lado). Prender o apagar no lo pliega (se
     ve cómo quedó); Imprimir, el filtro de viajes, cambiar de vista, tocar afuera, Esc o el mismo botón sí. Un puntito en
-    el botón avisa si «Entre casas» o «Viajes» están prendidos. Con la ficha de un planeta o el filtro de viajes abiertos
+    el botón avisa si «Cerca de cúspide» o «Viajes» están prendidos. Con la ficha de un planeta o el filtro de viajes abiertos
     (hojas de abajo) el botón se corre. En «Tablas», Tránsitos y Sinastría solo trae Imprimir. Test: `e2e_fab`.
     **En Tránsitos, la fecha va en una pastilla flotante** abajo a la izquierda (al lado del botón flotante): muestra la
     fecha y la hora («11 nov 2026 · 15:23») y el paso («de a 1 día»), con ‹ › para retroceder o avanzar ese paso. Al tocar
@@ -270,7 +270,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   abierto, con el orbe y «A» (aplicativo) o «S» (separativo). En tránsitos y sinastría dice de qué carta es cada planeta
   («tránsito», «natal» o el nombre). Se cierra con la ×, tocando afuera, tocando de nuevo el planeta o cambiando de
   vista; leerla (tocar dentro) no la cierra. Con lecturas se abre la ventana del planeta, como siempre. Si el planeta pasa
-  a otra casa («Entre casas») o es un viajero («Viajes»), la ficha trae arriba de los aspectos la misma explicación del
+  a otra casa («Cerca de cúspide») o es un viajero («Viajes»), la ficha trae arriba de los aspectos la misma explicación del
   cartelito (con el borde del color de cada cosa) y el cartelito aparte no se abre; con el mouse, el cartelito de siempre.
   Test: `e2e_fichatip`.
 - **Notas de la carta natal**: cada carta guardada puede llevar **muchas notas** (de esa persona). Una nota es un texto
@@ -286,9 +286,9 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     la casa I, ☉□☽, ☉□♂, ☽ en IV, ♂ en IV, la casa IV y el Asc. Entiende planetas, signos, casas («en IV», «casa 4»,
     «cuarta casa», «5ta casa», «casas II y VII»), Asc y MC, y aspectos con la palabra («cuadratura con…», «la oposición
     entre…», «Sol y Luna en trígono», «Sol-Luna»). Si el texto dice otra cosa que la carta («Marte en III» y está en la IV,
-    o «trígono» y es cuadratura), lo propone igual con un aviso (!). **Las casas siguen la lógica de «Entre casas»**: si
+    o «trígono» y es cuadratura), lo propone igual con un aviso (!). **Las casas siguen la lógica de «Cerca de cúspide»**: si
     Marte está al final de la III cerca de la cúspide de la IV (con los orbes de *Reglas avanzadas*), «Marte en IV» no
-    lleva aviso, el aviso de «Marte en V» lo dice («está en la III (y entre casas, en la IV)»), el filtro «casa IV» de las
+    lleva aviso, el aviso de «Marte en V» lo dice («está en la III (y, por estar cerca de la cúspide, en la IV)»), el filtro «casa IV» de las
     notas encuentra las notas de Marte, y los vínculos lo muestran («♂ en III/IV», «casas III y IV», «casa III, en cúspide
     de la IV»). Un número suelto después de «en» o «la» también es
     una casa («Marte en 4»), salvo que siga una unidad («en 3 días»). El texto con símbolos se entiende igual.
@@ -376,7 +376,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   tránsitos y los bordes cruzan ese anillo más tenues; las cúspides son las de la carta de adentro. El mandala se achica un poco
   (≈ 8 %) para que entre. **Se puede apagar** (Configuración → *Mandala* → «Anillo exterior con las cúspides»): vuelven
   los grados y minutos sueltos afuera del zodíaco, sin el signo, como antes. La pestaña Casas ya los traía en tabla.
-- **Planetas entre casas** (botón «Entre casas», arriba a la derecha de la carta natal; viene apagado y solo está en la
+- **Planetas cerca de cúspide** (botón «Cerca de cúspide», arriba a la derecha de la carta natal; viene apagado y solo está en la
   vista Natal): marca los planetas que **pasan a la casa que sigue** y los que **están en las dos**. **Se cuenta siempre
   hacia adelante**, nunca para atrás: lo que importa es cuántos grados le **faltan** al planeta para llegar a la cúspide de
   la casa que sigue; un planeta que ya pasó una cúspide es de esa casa y nada más. Los orbes de fábrica salen de la segunda
@@ -398,7 +398,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   **Servidor de una versión anterior**: el cálculo vive en `astro.py`, y la página nueva puede estar hablando con un servidor que sigue
   abierto con el cálculo viejo (hay que cerrar la ventana de Carta natal, esperar unos segundos y volver a abrirla). La
   respuesta de la carta trae `orbs_v: 2`; si falta, la página no usa lo que el servidor calculó de las casas y avisa arriba
-  (solo si hay orbes cambiados o «Entre casas» prendido).
+  (solo si hay orbes cambiados o «Cerca de cúspide» prendido).
 - **Viajes de los planetas por las casas** (solo carta natal): un planeta «viaja» a una casa que no es la suya y ahí también actúa.
   Se calcula en el navegador (`static/trips.js`, sin DOM) a partir de los aspectos que ya trae el servidor
   (los mismos orbes de Configuración, estén o no a la vista en la rueda), las casas de cada planeta y las cúspides. Hay tres
@@ -417,7 +417,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     **punteado** (por implicancia); si un planeta llega a una casa por más de un camino es un solo círculo, con el borde del
     tipo más fuerte. Al enfocar al planeta o a uno de sus viajeros sale una **flecha** desde su lugar hasta cada casa a la que
     viaja. Al **tocar** un viajero (o Enter) sale el cartelito con la explicación en palabras, un párrafo por camino; se cierra
-    al tocar afuera, con Esc o al desplazar. Funciona junto con «Entre casas». Se recuerda (`tripsOn` en `carta:cfg`).
+    al tocar afuera, con Esc o al desplazar. Funciona junto con «Cerca de cúspide». Se recuerda (`tripsOn` en `carta:cfg`).
     Al prenderlo, el botón suma una **flechita ▾** que abre el **filtro de viajes** flotando debajo (en el celular, una hoja
     que sube desde abajo, arriba de la barra): no ocupa lugar arriba de la rueda, que no se mueve. Se cierra con la ×, Esc o
     tocando afuera (tocar las fichas no lo cierra). Con un filtro puesto, el botón dice cuántos se dibujan («Viajes 7/10»,
@@ -429,8 +429,8 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     rige solo el filtro elegido (no se guarda). La pestaña «Viajes» sigue mostrando todos los viajes. No sale en la hoja impresa.
   - **Configuración → «Viajes de planetas»** (`trips` en `carta:cfg`): los **aspectos duros** que cuentan (de fábrica los cinco:
     conjunción, oposición, cuadratura, semicuadratura y sesquicuadratura; se puede sacar cualquiera), el **orbe a la cúspide**
-    del viaje por eje (de fábrica 1° en las angulares y 1° en las otras, de 0° a 15°) y **«Con Entre casas»** (prendido de
-    fábrica): la casa de cada planeta es la del botón «Entre casas» (con los orbes de *Planetas entre casas*), esté o no
+    del viaje por eje (de fábrica 1° en las angulares y 1° en las otras, de 0° a 15°) y **«Con Cerca de cúspide»** (prendido de
+    fábrica): la casa de cada planeta es la del botón «Cerca de cúspide» (con los orbes de *Planetas cerca de cúspide*), esté o no
     prendido ese botón. Un planeta **en cúspide** cuenta en la casa que sigue: viaja desde ella y el que se intercambia con él
     por aspecto llega a ella; uno **en las 2 casas** cuenta en las dos: viaja desde las dos, no viaja a ninguna de ellas, y el
     otro llega a cada una. Las explicaciones lo dicen («Mercurio está entre las casas VI y VII…», «Venus está en la casa VI, en
@@ -493,7 +493,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   calcula a las **12:00** (el medio del día: el menor error posible), y se guarda así (`notime: true`; viaja en las copias y
   con la sincronización). La carta se ve **sin Ascendente, Medio Cielo ni casas**: la rueda va con 0° de Aries a la
   izquierda y sin cúspides ni ejes, Posiciones sin Asc/MC ni columna Casa, sin las pestañas Casas, Viajes y Superposición,
-  sin «Entre casas» ni los viajes, Elementos sin el Ascendente, el Resumen sin las entradas a casas. Un
+  sin «Cerca de cúspide» ni los viajes, Elementos sin el Ascendente, el Resumen sin las entradas a casas. Un
   aviso arriba de la carta dice **«Hora desconocida: sin Ascendente ni casas»** y dónde está la Luna ese día (todo el día en
   un signo, o «cambia de signo ese día: puede estar en Aries o en Tauro»). **«Probar horas»** (o «Mover la hora») muestra
   la carta entera con una hora de prueba que se mueve de a 1 hora (o el paso que se elija): el Ascendente y las casas cambian;
@@ -642,7 +642,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     aparte, y el calendario de aspectos exactos busca el momento exacto, así que no los usa. Cada casilla acepta de 0° a 15°
     (más se acomoda a 15°; vacía vuelve a su valor de fábrica) y las modificadas se resaltan. Los «7/6» y «6/5» de la hoja
     (trígonos de personales y sociales) se cargan con el primer número.
-  - **Reglas avanzadas**: los **orbes de los planetas en las casas** (ver «Planetas entre casas»; el «3/2» de las otras
+  - **Reglas avanzadas**: los **orbes de los planetas en las casas** (ver «Planetas cerca de cúspide»; el «3/2» de las otras
     casas en cúspide se cargó como 2,5°) y los **viajes de planetas** (ver «Viajes»).
   - **Datos**: el zodíaco y el cálculo (en tu computadora, con Swiss Ephemeris), dónde se guardan las cartas y
     **Exportar / Importar cartas**.
@@ -780,7 +780,7 @@ cartas aparecen al instante— y de fondo sube sus cambios y baja los de los otr
 2 minutos mientras se ve y unos segundos después de cada cambio. La base es un Postgres de **Neon (plan gratis)**.
 
 **Qué viaja:** cada carta con sus notas y grupos, las cartas fijadas y la configuración (estilo, letras, colores, orbes,
-tipos de aspecto, «Entre casas», viajes, sistema de casas y nodo). **No viaja:** el tamaño de la letra y del mandala (dependen
+tipos de aspecto, «Cerca de cúspide», viajes, sistema de casas y nodo). **No viaja:** el tamaño de la letra y del mandala (dependen
 de cada pantalla), el tema claro u oscuro, las últimas cartas abiertas y las posiciones calculadas para las tarjetas.
 
 **Privado:** todo se cifra en el dispositivo (AES-GCM) con una clave que sale de un **código de sincronización** (20 letras
@@ -907,7 +907,7 @@ static/           interfaz
   stars.js                          estrellas de Cielo 3D (de d3-celestial, licencia BSD)
   layout.js                         planetas dentro de su casa; separación del anillo exterior
   astro-data.js                     nombres, aspectos, formato de posiciones, círculos de color de cada cuerpo
-  settings.js                       Configuración (el panel del engranaje): estilo, letras, tinte, letra, tamaños, tipos de aspecto, orbes, «Entre casas» y viajes (se guarda y se aplica)
+  settings.js                       Configuración (el panel del engranaje): estilo, letras, tinte, letra, tamaños, tipos de aspecto, orbes, «Cerca de cúspide» y viajes (se guarda y se aplica)
   trips.js                          viajes de los planetas por las casas (por aspecto, por eje, por implicancia): cálculo, notación y explicaciones
   print.js                          la vista previa de impresión: arma y reparte las hojas A4 (sus estilos, en el @media print de style.css)
   summary.js                        pestaña Resumen: tránsitos destacados y próximamente
