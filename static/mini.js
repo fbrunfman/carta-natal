@@ -17,7 +17,9 @@ export function miniWheel(pos, bodies, hide = new Set()) {
     s += `<path class="sg sg-${ELEMENT[i % 4]}" d="M${p[0]}A${OUT} ${OUT} 0 0 0 ${p[1]}L${p[2]}A${IN} ${IN} 0 0 1 ${p[3]}Z"/>${glyphAt(SIGN_SVG[i], ...pt((OUT + IN) / 2, i * 30 + 15), 13.5, "sgn")}`;
   }
   s += `<circle class="ring" r="${OUT}"/><circle class="ring" r="${IN}"/><circle class="ring thin" r="${ASP}"/>`;
-  if (pos.cusps) pos.cusps.forEach((c, i) => { s += line(`cusp-in${i % 3 ? "" : " axis"}`, ASP, IN, c); });
+  const angs = [asc, pos.lon.mc, asc + 180, pos.lon.mc + 180], near = (x, y) => Math.abs((((x - y + 540) % 360) + 360) % 360 - 180) < 0.5, onAngle = (c) => angs.some((a) => near(c, a));
+  if (pos.cusps) pos.cusps.forEach((c, i) => { s += line(`cusp-in${i % 3 || !onAngle(c) ? "" : " axis"}`, ASP, IN, c); });
+  if (pos.cusps && pos.lon.mc !== undefined) for (const a of angs) if (!pos.cusps.some((c) => near(c, a))) s += line("cusp-in axis", ASP, IN, a);      // signos enteros: los ángulos caen dentro de una casa
   for (const [a, b, type, orb] of pos.all || pos.asp || []) {
     if (type === "conjunction" || hide.has(type)) continue;
     const [x1, y1] = pt(ASP, pos.lon[a]), [x2, y2] = pt(ASP, pos.lon[b]);

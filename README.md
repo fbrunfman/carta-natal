@@ -239,7 +239,8 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   calcula ni se muestra en ninguna parte (ver «Cosas apagadas a pedido», más abajo, para volver a ponerlo).
 - Zona horaria histórica con la base IANA (cambios de horario de verano incluidos). Avisa si la hora
   fue ambigua o no existió, y permite fijar el offset UTC a mano.
-- Sistemas de casas: Placidus, Koch, Porfirio, Regiomontano, Campanus, iguales y signos enteros (en Configuración).
+- Sistemas de casas: Placidus, Koch, Porfirio, Regiomontano, Campanus, iguales y signos enteros (en Configuración). En signos enteros los ángulos
+  no son cúspides: la línea gruesa y los grados van en el Asc, el MC, el Dsc y el IC, y no se escribe el 0° de cada casa. (El MC, igual en casas iguales.)
 - **Aspectos entre planetas** (conjunción 0°, oposición 180°, trígono 120°, cuadratura 90°, sextil 60°, semicuadratura 45°,
   sesquicuadratura 135° y quincuncio 150°) con orbe y fase aplicativa o separativa. **El Ascendente y el Medio Cielo no
   forman aspectos**: no aparecen en ninguna lista, matriz, cuadrícula, calendario ni línea de la rueda (siguen en las

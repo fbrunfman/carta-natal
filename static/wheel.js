@@ -183,9 +183,21 @@ export function renderWheel(svg, chart, hooks = {}) {
 
   // Cúspides y números de casa
   const cuspSeg = [];
+  // En casi todos los sistemas los ángulos son las cúspides 1, 4, 7 y 10. En signos enteros (y el MC en casas iguales) caen dentro de una casa:
+  // entonces la línea gruesa va en el ángulo, no en la cúspide.
+  const ANG4 = [0, phi(chart.angles.mc), 180, norm360(phi(chart.angles.mc) + 180)];       // Asc, MC, Dsc, IC
+  const same = (x, y) => Math.abs(((x - y + 540) % 360) - 180) < 0.5;
+  const isAxis = (i) => i % 3 === 0 && ANG4.some((x) => same(phi(cusps[i]), x));
+  const freeAng = ANG4.map((x, k) => k).filter((k) => !cusps.some((c) => same(phi(c), ANG4[k])));
+  const whole = chart.houses.system === "W";              // todas las cúspides en 0°: no hace falta escribirlo doce veces
+  for (const k of freeAng) {
+    const a = ANG4[k];
+    s += `<path class="cusp-in axis" d="M${pt(R.houseOut, a).join(" ")}L${pt(R.signIn, a).join(" ")}"/>`;
+    if (ring && outer) s += `<path class="cusp-o axis" d="M${pt(R.out, a).join(" ")}L${pt(OUT.edge, a).join(" ")}"/>`;
+  }
   for (let i = 0; i < 12; i++) {
     const a = phi(cusps[i]);
-    const axis = i % 3 === 0;
+    const axis = isAxis(i);
     const [ix, iy] = pt(R.asp, a), [mx, my] = pt(R.houseOut, a), [ox, oy] = pt(R.signIn, a);
     s += `<line class="cusp" x1="${mx}" y1="${my}" x2="${ox}" y2="${oy}"/>`;
     s += `<line class="cusp-in${axis ? " axis" : ""}" data-cusp="${i + 1}" x1="${ix}" y1="${iy}" x2="${axis ? ox : mx}" y2="${axis ? oy : my}"/>`;
@@ -210,11 +222,13 @@ export function renderWheel(svg, chart, hooks = {}) {
     const mcPhi = phi(chart.angles.mc);
     const axes = [["Asc", 0], ["MC", mcPhi], ["Dsc", 180], ["IC", norm360(mcPhi + 180)]];
     const gap = (x, y) => ((x - y + 540) % 360) - 180;                // diferencia con signo, de -180 a 180
-    const items = cusps.map((lon, i) => ({ i, lon, a: phi(lon), pos: phi(lon), k: -1 }));
+    const items = whole ? [] : cusps.map((lon, i) => ({ i, lon, a: phi(lon), pos: phi(lon), k: -1 }));
+    const angSeg = (a) => (r1, r2) => `<path class="cusp-b axis" d="M${pt(r1, a).join(" ")}L${pt(r2, a).join(" ")}"/>`;
     for (const it of items) {                                          // la cúspide que cae justo en un eje lleva su nombre
       const k = axes.findIndex(([, ang]) => Math.abs(gap(it.a, ang)) < 0.5);
       if (k >= 0 && !items.some((o) => o.k === k)) it.k = k;
     }
+    for (const k of freeAng) items.push({ i: -1, lon: norm360([chart.angles.asc, chart.angles.mc, chart.angles.asc + 180, chart.angles.mc + 180][k]), a: ANG4[k], pos: ANG4[k], k });      // los ángulos que no son cúspide
     // Si dos cúspides quedan tan cerca que sus rótulos se pisarían (casas de tamaños muy distintos), se separan un poco.
     const sep = ((48 * fw) / mid) * (180 / Math.PI);                   // ≈ 8° con la letra normal
     const order = [...items].sort((p, q) => p.a - q.a);
@@ -232,20 +246,21 @@ export function renderWheel(svg, chart, hooks = {}) {
     const sign = (i, x, y) => (look.classic
       ? `<text class="cs-t el-${ELEMENT[i % 4]}" x="${n2(x)}" y="${n2(y)}" dy=".35em">${signText(i)}</text>`
       : glyphAt(SIGN_SVG[i], x, y, 13 * fw, `sgd cs el-${ELEMENT[i % 4]}`));
-    let out = "";
+    let out = whole ? cuspSeg.map((f, i) => (same(phi(cusps[i]), 0) || items.some((o) => same(o.a, phi(cusps[i]))) ? "" : f(band.in, band.out))).join("") : "";
     for (const it of items) {
       const shifted = Math.abs(gap(it.pos, it.a)) > 0.3;
       // el borde de la casa por la banda: con hueco para el signo si el rótulo está sobre él
       const h = 9 * fw;
-      out += shifted ? cuspSeg[it.i](band.in, band.out) : cuspSeg[it.i](band.in, mid - h) + cuspSeg[it.i](mid + h, band.out);
+      const seg1 = it.i < 0 ? angSeg(it.a) : cuspSeg[it.i];
+      out += shifted ? seg1(band.in, band.out) : seg1(band.in, mid - h) + seg1(mid + h, band.out);
       // la pila: grados · signo · minutos a lo largo del arco, leída de arriba abajo o de izquierda a derecha
       const sp = split(it.lon), [x, y] = pt(mid, it.pos);
       let tx = Math.sin(rad(it.pos)), ty = Math.cos(rad(it.pos));
       if (ty < -0.2 || (Math.abs(ty) <= 0.2 && tx < 0)) { tx = -tx; ty = -ty; }
       const st = 1 / Math.hypot(tx / (16 * fw), ty / (13 * fw));
       const P = (m) => [x + m * st * tx, y + m * st * ty];
-      out += `<g class="cuspl" data-cusp="${it.i + 1}"${it.k >= 0 ? ` data-cusp-axis="${axes[it.k][0].toLowerCase()}"` : ""}>` +
-        `<title>Cúspide de la casa ${it.i + 1}: ${sp.deg}°${pad(sp.min)}′ de ${SIGNS[sp.sign]}</title>` +
+      out += `<g class="cuspl"${it.i < 0 ? "" : ` data-cusp="${it.i + 1}"`}${it.k >= 0 ? ` data-cusp-axis="${axes[it.k][0].toLowerCase()}"` : ""}>` +
+        `<title>${it.i < 0 ? ["Ascendente", "Medio Cielo", "Descendente", "Fondo del Cielo"][it.k] : `Cúspide de la casa ${it.i + 1}`}: ${sp.deg}°${pad(sp.min)}′ de ${SIGNS[sp.sign]}</title>` +
         text(`${sp.deg}°`, ...P(-1)) + sign(sp.sign, ...P(0)) + text(`${pad(sp.min)}′`, ...P(1)) + `</g>`;
     }
     for (const [name, ang] of axes) {
@@ -270,9 +285,10 @@ export function renderWheel(svg, chart, hooks = {}) {
     // ese grado es el de la cúspide. Arriba y abajo los rótulos se corren un poco más afuera para no tocar esa rayita.
     const edge = outer ? OUT.edge : R.out, TICK = 8;
     cusps.forEach((c, i) => {
-      const a = phi(c), axis = i % 3 === 0;
+      const a = phi(c), axis = isAxis(i);
       s += `<path class="cusp-x${axis ? " axis" : ""}" data-cusp="${i + 1}" d="M${pt(edge + 1, a).join(" ")}L${pt(edge + TICK, a).join(" ")}"/>`;
     });
+    for (const k of freeAng) s += `<path class="cusp-x axis" d="M${pt(edge + 1, ANG4[k]).join(" ")}L${pt(edge + TICK, ANG4[k]).join(" ")}"/>`;
     const lpt = (r, a, extra = 9) => pt(r + extra * Math.abs(Math.sin(rad(a))), a);    // (sin = cuánto mira hacia arriba o abajo)
     const axisDeg = {};                                                // índice de eje → texto del grado
     const loose = [];                                                  // cúspides que no coinciden con ningún eje
@@ -280,8 +296,9 @@ export function renderWheel(svg, chart, hooks = {}) {
       const a = phi(c);
       const k = axes.findIndex(([, ang]) => Math.abs(gap(a, ang)) < 0.5);
       if (k >= 0 && !(k in axisDeg)) axisDeg[k] = fmtPos(c);
-      else loose.push({ i, a, text: fmtPos(c) });
+      else if (!whole) loose.push({ i, a, text: fmtPos(c) });
     });
+    for (const k of freeAng) axisDeg[k] = fmtPos(norm360([chart.angles.asc, chart.angles.mc, chart.angles.asc + 180, chart.angles.mc + 180][k]));
     for (const l of loose) {
       for (const [, ang] of axes) {
         const d = gap(l.a, ang);
