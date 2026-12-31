@@ -4074,7 +4074,7 @@ const bigSky = createSky3d($("#skyPage"), {
   fetchAt: (at) => fetchNatal({ ...skyBody(skyItem), ...at }),
   fetchUTC: skyUTC, nearest: nearPlace, onToggle: () => {},
   pick: (btn) => (cpick.hidden || cpickBtn !== btn ? openCpick(btn) : closeCpick()),
-  openChart: () => { if (skyItem) { if (skyItem.id === saved.activeId && chart) go("#carta"); else openSaved(skyItem); } },
+  openChart: () => { if (skyItem) { if (skyItem.id === saved.activeId && chart) { clearShift(); go("#carta"); } else openSaved(skyItem); } },
   onError: () => setTimeout(() => { if (page === "sky") bigSky.startNow(); }, 8000),
 }, { solo: true });
 let skyLoad = 0;

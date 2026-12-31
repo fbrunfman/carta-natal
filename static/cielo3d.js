@@ -1277,8 +1277,11 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
       if (epoch === "now") { reload(); selectTab(q("#s3tab-capas")); paint(); draw(); }
       if (Math.abs(lat - home) > 0.01) await tween(lat, home, 700, (v) => { lat = v; paint(); });
       lat = home;
-      const now = at(), h = hooks.get();
-      if (now.date !== h.at.date || now.time !== h.at.time) { await hooks.commit(now); if (!open) return; }
+      // la carta natal vuelve siempre a su hora: lo que se movió acá era para explorar
+      const h = hooks.get(), end = minutesBetween(base.at, h.birth), gap = end - t, near = gap % 1440;      // (si son días, se rebobina solo lo que falta de uno)
+      if (Math.abs(gap) > 0.5) await tween(end - near, end, clamp(Math.abs(near) * 2, 250, 900), (v) => { t = v; paint(); });
+      t = end;
+      if (h.at.date !== h.birth.date || h.at.time !== h.birth.time) { await hooks.commit(h.birth); if (!open) return; }
       const c = hooks.get();
       t = 0; setBase(c.chart, c.at); colors(); paint();
       scrollTo(0, 0);

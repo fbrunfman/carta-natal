@@ -571,7 +571,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   encima de la carta natal**, que sigue dibujada debajo. **«Ver carta natal →»** (o la ✕, Esc o la pestaña Natal) gira la
   cámara hasta mirar la eclíptica de frente, desde su polo norte y con el Ascendente a la izquierda, y el anillo termina justo
   sobre la rueda (`wheelAt` lee dónde está, con su zoom; los planetas van al lugar donde los dibuja, `data-disp`); al abrir,
-  el recorrido inverso. Los colores de los signos y los planetas se leen de la rueda y de la CSS.
+  el recorrido inverso. Al volver, la hora se rebobina a la de nacimiento: lo que se mueve en Cielo 3D no cambia la carta. Los colores de los signos y los planetas se leen de la rueda y de la CSS.
   - **Capas** (se recuerdan en `carta:sky3d`): eclíptica, horizonte, meridiano, planetas, casas, ecuador celeste, eje de la Tierra y
     camino del Sol de hoy. Tocar un nombre, un ángulo o un planeta lo resalta y lo explica.
   - **Dos estilos** (arriba en «Capas»; se recuerda y vale para la Esfera y el Horizonte). **Simbólica**: la eclíptica es una banda de cristal con
