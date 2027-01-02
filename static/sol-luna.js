@@ -73,27 +73,25 @@ export function createSolLuna(el, api) {
             <dl id="slPos"></dl>
             <div class="sl-bars" id="slBars"></div>
           </section>
-          <section class="hbox" aria-labelledby="slK1">
-            <h3 class="hbox-k" id="slK1">Congelar y avanzar</h3>
+          <section class="hbox sl-panel" aria-label="Controles">
+            <div class="seg sl-seg sl-tabs" id="slTabs" role="group" aria-label="Qué controles ver"><button type="button" data-t="go">Avanzar</button><button type="button" data-t="move">Mover</button><button type="button" data-t="find">Buscar</button></div>
+            <div class="sl-pane" data-p="go">
+            <p class="sl-lbl">Dejar quieta</p>
             <div class="seg sl-seg" id="slFreeze" role="group" aria-label="Qué se queda quieto">${FREEZE.map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join("")}</div>
             <p class="sl-why" id="slWhy"></p>
             <div class="sl-play"><button type="button" class="secondary" id="slBack" aria-label="Un paso atrás">‹</button><button type="button" class="primary-pill" id="slPlay">Recorrer</button><button type="button" class="secondary" id="slFwd" aria-label="Un paso adelante">›</button>
               <label class="sl-trail"><input type="checkbox" id="slTrail"> Dejar huella</label></div>
             <div class="sl-row"><label for="slSp">Velocidad</label><input type="range" id="slSp" min="0" max="4" step="1"><output id="slSpO"></output></div>
-          </section>
-          <section class="hbox" aria-labelledby="slK2">
-            <h3 class="hbox-k" id="slK2">Mover</h3>
+            </div>
+            <div class="sl-pane" data-p="move" hidden>
             <div class="sl-row"><label for="slD">Día</label><input type="range" id="slD" min="0" step="1"><output id="slDO"></output></div>
             <div class="sl-row"><label for="slH">Hora</label><input type="range" id="slH" min="0" max="23.75" step="0.25"><output id="slHO"></output></div>
             <div class="sl-row"><label for="slL">Latitud</label><input type="range" id="slL" min="-85" max="85" step="0.1"><output id="slLO"></output></div>
             <div class="sl-chips" id="slPl">${PLACES.map(([n, v]) => `<button type="button" class="secondary" data-l="${v}">${n}</button>`).join("")}</div>
-          </section>
-        </div>
-      </div>
-      <section class="hbox sl-find" aria-labelledby="slK3">
-        <h3 class="hbox-k" id="slK3">Buscar</h3>
+            </div>
+      <div class="sl-pane sl-find" data-p="find" hidden>
         <form id="slForm">
-          <label>Aspecto<select id="fA">${opt("", "Cualquiera")}${CYCLE.map((a) => opt(a.e, a.name + (a.phase ? ` (${a.phase.toLowerCase()})` : ""))).join("")}${opt("now", "La fase de este momento")}</select></label>
+          <label>Aspecto<select id="fA">${opt("", "Cualquiera")}${CYCLE.map((a) => opt(a.e, a.name + (a.phase.startsWith("Luna") ? ` (${a.phase.slice(5)})` : ""))).join("")}${opt("now", "La fase de este momento")}</select></label>
           <label>Luna en<select id="fM">${opt("", "Cualquiera")}${SIGNS.map((s, i) => opt(i, s)).join("")}</select></label>
           <label>Sol en<select id="fS">${opt("", "Cualquiera")}${SIGNS.map((s, i) => opt(i, s)).join("")}</select></label>
           <label>Casa de la Luna<select id="fC">${opt("", "Cualquiera")}${Array.from({ length: 12 }, (_, i) => opt(i + 1, `Casa ${i + 1}`)).join("")}</select></label>
@@ -103,11 +101,16 @@ export function createSolLuna(el, api) {
         </form>
         <p id="slN" aria-live="polite"></p>
         <ol id="slHits"></ol>
-      </section>
+      </div>
+          </section>
+        </div>
+      </div>
       <section class="hbox sl-year" aria-labelledby="slK4">
         <h3 class="hbox-k" id="slK4">El ciclo en <span id="slY"></span></h3>
         <div class="sl-scroll"><svg id="slStrip" viewBox="0 0 1100 232" role="img" aria-label="Todos los aspectos exactos del año"></svg></div>
       </section>`;
+    $("#slTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) tab(b.dataset.t); };
+    tab("go");
     $("#slSp").value = speed;
     $("#slNow").onclick = () => go(Date.now());
     $("#slFreeze").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) setFreeze(b.dataset.f); };
@@ -121,12 +124,18 @@ export function createSolLuna(el, api) {
     $("#slL").oninput = (e) => { lat = +e.target.value; draw(); };
     $("#slPl").onclick = (e) => { const b = e.target.closest("[data-l]"); if (b) { lat = +b.dataset.l; draw(); } };
     $("#slForm").onsubmit = (e) => { e.preventDefault(); find(); };
-    $("#slHits").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) { go(msOf(+b.dataset.j)); if (innerWidth < 900) $("#slW").scrollIntoView({ block: "center" }); } };
+    $("#slHits").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) { go(msOf(+b.dataset.j)); if (innerWidth < 700) $("#slW").scrollIntoView({ block: "center" }); } };
     $("#slStrip").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) go(msOf(+b.dataset.j)); };
     drag();
     paintFreeze();
   }
 
+  /** La rueda queda siempre a la vista: los controles van en un solo panel, de a una solapa. */
+  function tab(t) {
+    el.querySelectorAll("#slTabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === t));
+    el.querySelectorAll(".sl-pane").forEach((p) => { p.hidden = p.dataset.p !== t; });
+    $(".sl-side").dataset.tab = t;
+  }
   function paintFreeze() {
     el.querySelectorAll("#slFreeze button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.f === freeze));
     $("#slWhy").textContent = FREEZE.find((f) => f[0] === freeze)[2];
