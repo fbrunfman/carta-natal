@@ -1,5 +1,5 @@
-// «Sol y Luna»: la rueda de los dos para explorar. Se mueve todo (arrastrando o con los controles), se congela una variable
-// para ver cómo cambia el resto y se buscan momentos del ciclo. Las cuentas están en sol-luna-calc.js.
+// «Sol y Luna»: la rueda de los dos para explorar. Se mueve todo (arrastrando o con los controles), se avanza de a horas, días,
+// fases o vueltas de la Luna y se buscan momentos del ciclo. Las cuentas están en sol-luna-calc.js.
 import { SIGNS, ELEMENT, signHTML, fmtPos, fmtOrb, discWheel, badge } from "./astro-data.js";
 import { SIGN_SVG, glyphAt } from "./glyphs.js";
 import { moonIcon, moonShade } from "./moon.js";
@@ -10,11 +10,12 @@ const MON = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct
 const pad = (n) => String(n).padStart(2, "0");
 const hhmm = (h) => { const m = Math.round(h * 60) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
 const MIN = 1800, MAX = 2400;
+// de a cuánto avanza el tiempo; la clave es lo que queda quieto al avanzar así
 const FREEZE = [
-  ["none", "Nada", "El tiempo corre hora por hora: gira el cielo entero."],
-  ["hour", "Hora", "Misma hora, otro día: el Sol casi no se mueve en la rueda y la Luna recorre el ciclo."],
+  ["none", "Hora", "Gira el cielo entero, en sentido horario. La Luna se atrasa muy de a poco respecto de los signos."],
+  ["hour", "Día", "Siempre a la misma hora: el Sol casi no se mueve en la rueda y la Luna avanza en sentido antihorario, unos 12° por día."],
   ["phase", "Fase", "Salta a la próxima vez que se repite esta fase: cada 29 días y medio, casi un signo más adelante."],
-  ["moon", "Luna", "Salta a la próxima vez que la Luna vuelve a este grado: cada 27 días y un tercio, en otra fase."],
+  ["moon", "Vuelta", "Salta a la próxima vez que la Luna vuelve a este grado: cada 27 días y un tercio, en otra fase."],
 ];
 const SPEED = { none: [1, 3, 6, 12, 24], hour: [2, 5, 10, 20, 40], phase: [1, 2, 4, 8, 12], moon: [1, 2, 4, 8, 12] };
 const UNIT = { none: "h por seg", hour: "días por seg", phase: "fases por seg", moon: "vueltas por seg" };
@@ -58,7 +59,7 @@ export function createSolLuna(el, api) {
     place = api.place(); lat = place.lat; lon = place.lon;
     const opt = (v, t) => `<option value="${v}">${t}</option>`;
     el.innerHTML = `
-      <header class="head"><h2 id="solLunaTitle">Sol y Luna</h2><p>Mové el tiempo, congelá una variable y buscá momentos del ciclo</p></header>
+      <header class="head"><h2 id="solLunaTitle">Sol y Luna</h2><p>Mové el tiempo, avanzá de a horas, días o ciclos y buscá momentos</p></header>
       <div id="slErr" class="error" role="alert" hidden></div>
       <div class="sl-grid">
         <div class="sl-main">
@@ -76,8 +77,8 @@ export function createSolLuna(el, api) {
           <section class="hbox sl-panel" aria-label="Controles">
             <div class="seg sl-seg sl-tabs" id="slTabs" role="group" aria-label="Qué controles ver"><button type="button" data-t="go">Avanzar</button><button type="button" data-t="move">Mover</button><button type="button" data-t="find">Buscar</button></div>
             <div class="sl-pane" data-p="go">
-            <p class="sl-lbl">Dejar quieta</p>
-            <div class="seg sl-seg" id="slFreeze" role="group" aria-label="Qué se queda quieto">${FREEZE.map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join("")}</div>
+            <p class="sl-lbl">Avanzar de a</p>
+            <div class="seg sl-seg" id="slFreeze" role="group" aria-label="De a cuánto avanza el tiempo">${FREEZE.map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join("")}</div>
             <p class="sl-why" id="slWhy"></p>
             <div class="sl-play"><button type="button" class="secondary" id="slBack" aria-label="Un paso atrás">‹</button><button type="button" class="primary-pill" id="slPlay">Recorrer</button><button type="button" class="secondary" id="slFwd" aria-label="Un paso adelante">›</button>
               <label class="sl-trail"><input type="checkbox" id="slTrail"> Dejar huella</label></div>
