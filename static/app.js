@@ -22,6 +22,7 @@ import { showCombine, refreshCombine } from "./combinar.js";
 import { keyPl, keyAsp, keyHouse, parseKey, snapOf, changeOf, aspectBetween, noteCount, cleanNotes, touches, refExists, detectRefs, newId, REF_MAX, toSymbols } from "./notes.js";
 import { drawGlobe } from "./globe.js";
 import { createSky3d } from "./cielo3d.js";
+import { createSolLuna } from "./sol-luna.js";
 import { computeTrips, groupTrips, groupWords, tripNotation, tripWords, tripPlain, TRIP_TYPES, TRIP_TITLES, TRIP_PLANETS, roman } from "./trips.js";
 
 const $ = (s) => document.querySelector(s);
@@ -3449,7 +3450,7 @@ document.querySelectorAll(".seg.orb button").forEach((b) => b.addEventListener("
 // tiene todo el alto. En el celular la barra es solo el botón del menú y el de la configuración.
 const root = document.documentElement;
 const appBtn = $("#appMenuBtn"), appMenu = $("#appMenu");
-const PAGE_NAME = { home: "Inicio", lunar: "Luna", sky: "Cielo 3D", chart: "Carta", charts: "Mis cartas", gallery: "Galería", combine: "Combinar" };
+const PAGE_NAME = { home: "Inicio", lunar: "Luna", solluna: "Sol y Luna", sky: "Cielo 3D", chart: "Carta", charts: "Mis cartas", gallery: "Galería", combine: "Combinar" };
 function setAppMenu(open, focus = false) {
   appMenu.hidden = !open;
   appBtn.setAttribute("aria-expanded", String(open));
@@ -3976,6 +3977,7 @@ function parseRoute() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h === "carta") return { page: "chart" };
   if (h === "cielo") return { page: "sky" };
+  if (h === "sol-luna") return { page: "solluna" };
   if (h === "combinar") return { page: "combine" };
   if (h === "cartas") return { page: "charts" };
   if (h === "galeria") return { page: "gallery" };
@@ -3992,6 +3994,7 @@ function setPage(r) {
   page = r.page;
   $("#home").hidden = page !== "home";
   $("#lunar").hidden = page !== "lunar";
+  $("#solLuna").hidden = page !== "solluna";
   $("#combine").hidden = page !== "combine";
   $("#charts").hidden = page !== "charts";
   $("#gallery").hidden = page !== "gallery";
@@ -3999,7 +4002,7 @@ function setPage(r) {
   $("#skyPage").hidden = page !== "sky";
   paintBar();
   if (page !== "chart") { sky3d.hide(); hideFicha(); if ($("#notesDlg").open) closeNotes(true); }
-  for (const [id, p] of [["navHome", "home"], ["navMoon", "lunar"], ["navSky", "sky"], ["navChart", "chart"], ["navCharts", "charts"], ["navGallery", "gallery"], ["navCombine", "combine"]]) {
+  for (const [id, p] of [["navHome", "home"], ["navMoon", "lunar"], ["navSolLuna", "solluna"], ["navSky", "sky"], ["navChart", "chart"], ["navCharts", "charts"], ["navGallery", "gallery"], ["navCombine", "combine"]]) {
     if (page === p) $("#" + id).setAttribute("aria-current", "page"); else $("#" + id).removeAttribute("aria-current");
   }
   $("#appMenuLabel").textContent = PAGE_NAME[page];
@@ -4012,16 +4015,20 @@ function setPage(r) {
   if (prev !== page) {
     if (prev === "home") stopHome();
     if (prev === "sky") bigSky.stopNow();
+    if (prev === "solluna") solLuna.stop();
     if (prev) scrollTo(0, 0);
   }
   if (page === "home") startHome();
   else if (page === "sky") bigSky.startNow();
+  else if (page === "solluna") solLuna.show();
   else if (page === "lunar") showLunar(r.y, r.m);
   else if (page === "combine") showCombine();
   else if (page === "charts") renderMyCharts();
   else if (page === "gallery") renderGallery();
   else if (!chartStarted) startChart();
 }
+
+const solLuna = createSolLuna($("#solLuna"), { load: compute.sunMoon, place: homePlace, tz: moonTz, hsys: () => birth?.hsys || "P", south: () => moon.south });
 
 let syncReady = null;
 function route() {

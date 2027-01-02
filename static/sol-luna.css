@@ -1,0 +1,87 @@
+/* Sol y Luna: la rueda de los dos, para explorar. Usa los colores de la app (style.css). */
+#solLuna .hbox-k { margin-bottom: 12px; }
+#solLuna h3 { margin-top: 0; }
+#solLuna .primary-pill { height: 42px; min-height: 42px; justify-content: center; }
+.sl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 400px); gap: 24px; align-items: start; max-width: 1180px; }
+.sl-side { display: grid; gap: 16px; }
+.sl-main { min-width: 0; }
+.sl-when { display: flex; align-items: center; gap: 12px; font-size: calc(18px * var(--fs)); font-variant-numeric: tabular-nums; }
+.sl-when span { color: var(--ink-2); }
+.sl-when .secondary { margin-left: auto; }
+.sl-w { display: block; width: 100%; max-width: 720px; margin: 8px auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.sl-tip { margin: 0; text-align: center; font-size: calc(13.5px * var(--fs)); color: var(--ink-2); }
+.sl-band { fill: none; stroke: var(--ring-bg); cursor: grab; }
+.sl-sep { stroke: var(--ring-line); stroke-width: 1.5; pointer-events: none; }
+.sl-sg { color: var(--ring-ink); pointer-events: none; }
+.sl-sg .gl { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.sl-under { fill: var(--ink); opacity: .07; }
+.sl-in { fill: none; stroke: var(--line-strong); }
+.sl-cusp { stroke: var(--line-strong); stroke-width: 1; }
+.sl-axis { stroke: var(--ink-2); stroke-width: 1.6; }
+.sl-ax, .sl-hn { text-anchor: middle; dominant-baseline: central; font-family: var(--sans); }
+.sl-ax { font-size: 13px; font-weight: 600; fill: var(--ink); }
+.sl-hn { font-size: 12px; fill: var(--ink-2); }
+.sl-ray { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 2 4; }
+.sl-fan { stroke-width: 1; opacity: .45; stroke-dasharray: 3 5; }
+.sl-line { stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
+.sl-line.hard, .sl-line.soft, .sl-line.conj { stroke-width: 4.5; }
+.sl-fan.hard, .sl-line.hard { stroke: var(--hard); }
+.sl-fan.soft, .sl-line.soft { stroke: var(--soft); }
+.sl-line.conj { stroke: var(--ink); }
+.sl-dot.hard { fill: var(--hard); } .sl-dot.soft { fill: var(--soft); } .sl-dot.conj { fill: var(--ink); }
+.sl-ts { fill: var(--minor); } .sl-tm { fill: var(--ink-2); }
+.sl-grab { cursor: grab; touch-action: none; }
+.sl-w[data-drag], .sl-w[data-drag] * { cursor: grabbing; }
+.sl-mi .mo-dark { fill: var(--moon-dark); } .sl-mi .mo-lit { fill: var(--moon-lit); } .sl-mi .mo-ring { fill: none; stroke: var(--line-strong); stroke-width: 2; }
+
+.sl-state { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px 16px; align-items: center; }
+.sl-moon { width: 84px; height: 84px; }
+.sl-state h3 { margin: 0 0 2px; font-size: calc(20px * var(--fs)); }
+.sl-state p { margin: 0; font-size: calc(14px * var(--fs)); line-height: 1.45; color: var(--ink-2); }
+#slAsp { color: var(--ink); }
+#slPos { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+#slPos div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#slPos dt .pb { display: block; width: 28px; height: 28px; }
+#slPos dd { margin: 0; font-size: calc(14px * var(--fs)); font-variant-numeric: tabular-nums; }
+#slPos .g { margin-right: 4px; }
+#slPos small { display: block; font-size: calc(12.5px * var(--fs)); color: var(--ink-2); }
+.sl-bars { grid-column: 1 / -1; }
+.sl-bars svg { display: block; width: 100%; margin-bottom: 6px; }
+.sl-bars text { font: 12px var(--sans); fill: var(--ink-2); }
+.sl-bars text.h { font-size: 10.5px; text-anchor: middle; }
+.sl-b0 { fill: var(--line); opacity: .7; } .sl-b.b-sun { fill: #E0A12E; } .sl-b.b-moon { fill: #7B83B8; }
+.sl-nowl { stroke: var(--ink); stroke-width: 1.6; }
+
+.sl-seg { display: flex; margin: 0; }
+.sl-seg button { flex: 1; min-height: 40px; padding: 5px 4px; font-weight: 500; }
+.sl-why { min-height: 4.3em; margin: 10px 0; font-size: calc(13.5px * var(--fs)); line-height: 1.45; color: var(--ink-2); }
+.sl-play { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sl-play .secondary { width: 44px; margin: 0; font-size: 20px; }
+.sl-play .primary-pill { min-width: 112px; }
+.sl-trail { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: calc(14px * var(--fs)); }
+.sl-row { display: grid; grid-template-columns: 66px minmax(0, 1fr) 122px; gap: 10px; align-items: center; min-height: 36px; font-size: calc(14px * var(--fs)); }
+.sl-row label { margin: 0; color: var(--ink-2); }
+.sl-row input { margin: 0; accent-color: var(--accent-2); }
+.sl-row output { text-align: right; font-variant-numeric: tabular-nums; }
+.sl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sl-chips .secondary { height: 36px; margin: 0; padding: 0 12px; border-radius: 99px; font-weight: 500; font-size: calc(13.5px * var(--fs)); }
+.sl-chips [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+
+.sl-find, .sl-year { max-width: 1180px; margin-top: 20px; }
+#slForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+#slForm label { display: grid; gap: 4px; margin: 0; font-size: calc(13.5px * var(--fs)); color: var(--ink-2); }
+#slN { margin: 14px 0 0; font-size: calc(14px * var(--fs)); color: var(--ink-2); }
+#slN:empty { display: none; }
+#slHits { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 4px 12px; max-height: 340px; margin: 10px 0 0; padding: 0; overflow: auto; list-style: none; }
+#slHits:empty { display: none; }
+#slHits button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); text-align: left; }
+#slHits button:hover { background: var(--hover); }
+#slHits strong { display: block; font-size: calc(14.5px * var(--fs)); font-weight: 600; font-variant-numeric: tabular-nums; }
+#slHits small { font-size: calc(13px * var(--fs)); color: var(--ink-2); }
+.sl-hm { flex: none; width: 30px; height: 30px; }
+.sl-scroll { overflow-x: auto; }
+#slStrip { display: block; width: 100%; min-width: 860px; }
+#slStrip text { font: 13px var(--sans); fill: var(--ink-2); } #slStrip text.m { text-anchor: middle; }
+.sl-sl { stroke: var(--line); } .sl-wave { fill: #7B83B8; opacity: .55; }
+.sl-hit { cursor: pointer; } .sl-hit .pad { fill: transparent; }
+@media (max-width: 900px) { .sl-grid { grid-template-columns: minmax(0, 1fr); } #slForm { grid-template-columns: 1fr 1fr; } #slForm .primary-pill { grid-column: 1 / -1; } }

@@ -13,6 +13,7 @@
   <link rel="preload" href="fonts/pluto.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="cielo3d.css">
+  <link rel="stylesheet" href="sol-luna.css">
   <script>
     try { var t = localStorage.getItem("carta:theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
     // colores propios (Configuración → Apariencia → Colores): settings.js deja la hoja armada en carta:colorcss
@@ -60,6 +61,7 @@
       <nav class="tb-menu" id="appMenu" aria-label="Secciones" hidden>
         <a href="#inicio" id="navHome">Inicio</a>
         <a href="#luna" id="navMoon">Luna</a>
+        <a href="#sol-luna" id="navSolLuna">Sol y Luna</a>
         <a href="#cielo" id="navSky">Cielo 3D</a>
         <a href="#carta" id="navChart">Carta<small id="navChartName"></small></a>
         <a href="#cartas" id="navCharts">Mis cartas<small id="navChartsN"></small></a>
@@ -126,6 +128,9 @@
       </div>
       <p class="home-priv"><span id="homePrivTxt"></span> <button type="button" class="home-priv-link" id="homePriv">Privacidad y copias</button></p>
     </section>
+
+    <!-- Sol y Luna: la rueda de los dos, para mover, congelar y buscar (sol-luna.js la arma entera) -->
+    <section id="solLuna" class="page" aria-labelledby="solLunaTitle" hidden></section>
 
     <section id="lunar" class="page" aria-labelledby="lunarTitle" hidden>
       <header class="head">

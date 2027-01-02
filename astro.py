@@ -935,3 +935,36 @@ def moon_month(p: dict) -> dict:
 
     return {"year": year, "month": month, "tz": tz.key, "days": days, "phases": events,
             "first_weekday": days[0]["weekday"]}
+
+
+# ======================================================================
+# Sol y Luna: posiciones cada medio día, para recorrer y buscar en el navegador
+# ======================================================================
+
+SUN_MOON_MAX_YEARS = 10
+SUN_MOON_STEP = 0.5            # días: con interpolación cúbica queda por debajo de 0,001°
+SUN_MOON_PAD = 3               # días de margen antes y después
+
+
+def sun_moon_table(p: dict) -> dict:
+    """Longitud del Sol y longitud y latitud de la Luna cada medio día, durante `years` años desde `from`.
+    Van en diezmilésimas de grado (enteros), para que el pedido pese poco."""
+    try:
+        first, years = int(p["from"]), int(p.get("years", 1))
+    except (KeyError, TypeError, ValueError):
+        raise ChartError("Elegí un año.")
+    if not 1 <= years <= SUN_MOON_MAX_YEARS:
+        raise ChartError(f"Se pueden pedir de 1 a {SUN_MOON_MAX_YEARS} años por vez.")
+    if not (MOON_MIN_YEAR <= first and first + years - 1 <= MOON_MAX_YEAR):
+        raise ChartError(f"El año tiene que estar entre {MOON_MIN_YEAR} y {MOON_MAX_YEAR}.")
+    jd0 = _julday(datetime(first, 1, 1)) - SUN_MOON_PAD
+    jd1 = _julday(datetime(first + years, 1, 1)) + SUN_MOON_PAD
+    sun, moon, lat = [], [], []
+    with _lock:
+        for i in range(int((jd1 - jd0) / SUN_MOON_STEP) + 1):
+            jd = jd0 + i * SUN_MOON_STEP
+            m, _ = swe.calc_ut(jd, swe.MOON, FLAGS)
+            sun.append(round(_swe_at(swe.SUN, jd)[0] * 1e4))
+            moon.append(round(float(m[0]) * 1e4))
+            lat.append(round(float(m[1]) * 1e4))
+    return {"from": first, "years": years, "jd0": jd0, "step": SUN_MOON_STEP, "sun": sun, "moon": moon, "lat": lat}

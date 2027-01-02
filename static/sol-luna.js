@@ -1,0 +1,319 @@
+// «Sol y Luna»: la rueda de los dos para explorar. Se mueve todo (arrastrando o con los controles), se congela una variable
+// para ver cómo cambia el resto y se buscan momentos del ciclo. Las cuentas están en sol-luna-calc.js.
+import { SIGNS, ELEMENT, signHTML, fmtPos, fmtOrb, discWheel, badge } from "./astro-data.js";
+import { SIGN_SVG, glyphAt } from "./glyphs.js";
+import { moonIcon, moonShade } from "./moon.js";
+import { Sky, CYCLE, SYNODIC, TROPICAL, jdOf, msOf, aspectOf, phaseName, illum, nextReturn, crossings, angles, cuspsAt, houseOf, altitude, dayArc, search } from "./sol-luna-calc.js";
+import { norm, angDiff, clamp } from "./cielo3d-geo.js";
+
+const MON = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"], WD = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const pad = (n) => String(n).padStart(2, "0");
+const hhmm = (h) => { const m = Math.round(h * 60) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+const MIN = 1800, MAX = 2400;
+const FREEZE = [
+  ["none", "Nada", "El tiempo corre hora por hora: gira el cielo entero."],
+  ["hour", "Hora", "Misma hora, otro día: el Sol casi no se mueve en la rueda y la Luna recorre el ciclo."],
+  ["phase", "Fase", "Salta a la próxima vez que se repite esta fase: cada 29 días y medio, casi un signo más adelante."],
+  ["moon", "Luna", "Salta a la próxima vez que la Luna vuelve a este grado: cada 27 días y un tercio, en otra fase."],
+];
+const SPEED = { none: [1, 3, 6, 12, 24], hour: [2, 5, 10, 20, 40], phase: [1, 2, 4, 8, 12], moon: [1, 2, 4, 8, 12] };
+const UNIT = { none: "h por seg", hour: "días por seg", phase: "fases por seg", moon: "vueltas por seg" };
+const PLACES = [["Quito", -0.2], ["Buenos Aires", -34.6], ["Ushuaia", -54.8], ["Madrid", 40.4]];
+
+export function createSolLuna(el, api) {
+  const sky = new Sky();
+  let built = false, place, ms = Date.now(), lat, lon, freeze = "hour", anchor = null, speed = 2, raf = 0, last = 0, acc = 0, trailOn = false, trail = [], hits = [], stripY = null, moved = false, cur = null;
+  const $ = (s) => el.querySelector(s);
+  const jd = () => jdOf(ms);
+  const midnight = (t = ms) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const year = () => new Date(ms).getFullYear();
+  const hourOf = () => { const d = new Date(ms); return d.getHours() + d.getMinutes() / 60; };
+  const fecha = (t, y = true) => { const d = new Date(t); return `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}${y ? " " + d.getFullYear() : ""}`; };
+  const hora = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const latTxt = (v) => (Math.abs(v) < 0.05 ? "Ecuador" : `${Math.abs(v).toFixed(1).replace(".", ",")}° ${v < 0 ? "Sur" : "Norte"}`);
+  const south = () => (Math.abs(lat) < 0.05 ? api.south() : lat < 0);
+
+  // ---------- datos ----------
+  const pending = new Map();
+  /** Se asegura de tener las posiciones de un rango de años (las pide de a 10). */
+  async function need(y0, y1) {
+    y0 = clamp(y0, MIN, MAX); y1 = clamp(y1, MIN, MAX);
+    const jobs = [];
+    for (let y = y0; y <= y1;) {
+      if (sky.hasYear(y)) { y++; continue; }
+      let n = 1;
+      while (n < 10 && y + n <= y1 && !sky.hasYear(y + n)) n++;
+      const k = `${y}+${n}`;
+      if (!pending.has(k)) pending.set(k, api.load(y, n).then((t) => { if (!sky.hasYear(y)) sky.add(t); }).finally(() => pending.delete(k)));
+      jobs.push(pending.get(k));
+      y += n;
+    }
+    await Promise.all(jobs);
+  }
+  function fail(e) { const b = $("#slErr"); b.hidden = !e; b.textContent = e ? (e instanceof TypeError ? "No se pudo conectar con el servidor. Probá de nuevo en unos segundos." : e.message) : ""; }
+
+  // ---------- pantalla ----------
+  function build() {
+    built = true;
+    place = api.place(); lat = place.lat; lon = place.lon;
+    const opt = (v, t) => `<option value="${v}">${t}</option>`;
+    el.innerHTML = `
+      <header class="head"><h2 id="solLunaTitle">Sol y Luna</h2><p>Mové el tiempo, congelá una variable y buscá momentos del ciclo</p></header>
+      <div id="slErr" class="error" role="alert" hidden></div>
+      <div class="sl-grid">
+        <div class="sl-main">
+          <div class="sl-when"><strong id="slDate"></strong><span id="slHour"></span><button type="button" class="secondary compact" id="slNow">Ahora</button></div>
+          <svg class="sl-w" id="slW" viewBox="-22 0 684 640" role="img" aria-label="Rueda del Sol y la Luna"></svg>
+          <p class="sl-tip">Arrastrá el Sol para cambiar la hora, la Luna para pasar los días y el zodíaco para recorrer el año.</p>
+        </div>
+        <div class="sl-side">
+          <section class="hbox sl-state" aria-label="Este momento">
+            <div class="sl-moon" id="slMoon"></div>
+            <div><h3 id="slPhase"></h3><p id="slAsp"></p><p id="slVis"></p></div>
+            <dl id="slPos"></dl>
+            <div class="sl-bars" id="slBars"></div>
+          </section>
+          <section class="hbox" aria-labelledby="slK1">
+            <h3 class="hbox-k" id="slK1">Congelar y avanzar</h3>
+            <div class="seg sl-seg" id="slFreeze" role="group" aria-label="Qué se queda quieto">${FREEZE.map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join("")}</div>
+            <p class="sl-why" id="slWhy"></p>
+            <div class="sl-play"><button type="button" class="secondary" id="slBack" aria-label="Un paso atrás">‹</button><button type="button" class="primary-pill" id="slPlay">Recorrer</button><button type="button" class="secondary" id="slFwd" aria-label="Un paso adelante">›</button>
+              <label class="sl-trail"><input type="checkbox" id="slTrail"> Dejar huella</label></div>
+            <div class="sl-row"><label for="slSp">Velocidad</label><input type="range" id="slSp" min="0" max="4" step="1"><output id="slSpO"></output></div>
+          </section>
+          <section class="hbox" aria-labelledby="slK2">
+            <h3 class="hbox-k" id="slK2">Mover</h3>
+            <div class="sl-row"><label for="slD">Día</label><input type="range" id="slD" min="0" step="1"><output id="slDO"></output></div>
+            <div class="sl-row"><label for="slH">Hora</label><input type="range" id="slH" min="0" max="23.75" step="0.25"><output id="slHO"></output></div>
+            <div class="sl-row"><label for="slL">Latitud</label><input type="range" id="slL" min="-85" max="85" step="0.1"><output id="slLO"></output></div>
+            <div class="sl-chips" id="slPl">${PLACES.map(([n, v]) => `<button type="button" class="secondary" data-l="${v}">${n}</button>`).join("")}</div>
+          </section>
+        </div>
+      </div>
+      <section class="hbox sl-find" aria-labelledby="slK3">
+        <h3 class="hbox-k" id="slK3">Buscar</h3>
+        <form id="slForm">
+          <label>Aspecto<select id="fA">${opt("", "Cualquiera")}${CYCLE.map((a) => opt(a.e, a.name + (a.phase ? ` (${a.phase.toLowerCase()})` : ""))).join("")}${opt("now", "La fase de este momento")}</select></label>
+          <label>Luna en<select id="fM">${opt("", "Cualquiera")}${SIGNS.map((s, i) => opt(i, s)).join("")}</select></label>
+          <label>Sol en<select id="fS">${opt("", "Cualquiera")}${SIGNS.map((s, i) => opt(i, s)).join("")}</select></label>
+          <label>Casa de la Luna<select id="fC">${opt("", "Cualquiera")}${Array.from({ length: 12 }, (_, i) => opt(i + 1, `Casa ${i + 1}`)).join("")}</select></label>
+          <label>La Luna está<select id="fU">${opt("", "Arriba o abajo")}${opt("1", "Sobre el horizonte")}${opt("0", "Bajo el horizonte")}</select></label>
+          <label>Desde la fecha, por<select id="fY">${opt(1, "1 año")}${opt(5, "5 años")}${opt(20, "20 años")}</select></label>
+          <button type="submit" class="primary-pill">Buscar</button>
+        </form>
+        <p id="slN" aria-live="polite"></p>
+        <ol id="slHits"></ol>
+      </section>
+      <section class="hbox sl-year" aria-labelledby="slK4">
+        <h3 class="hbox-k" id="slK4">El ciclo en <span id="slY"></span></h3>
+        <div class="sl-scroll"><svg id="slStrip" viewBox="0 0 1100 232" role="img" aria-label="Todos los aspectos exactos del año"></svg></div>
+      </section>`;
+    $("#slSp").value = speed;
+    $("#slNow").onclick = () => go(Date.now());
+    $("#slFreeze").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) setFreeze(b.dataset.f); };
+    $("#slPlay").onclick = () => (raf ? stop() : play());
+    $("#slFwd").onclick = () => { stop(); step(1); };
+    $("#slBack").onclick = () => { stop(); step(-1); };
+    $("#slSp").oninput = (e) => { speed = +e.target.value; paintFreeze(); };
+    $("#slTrail").onchange = (e) => { trailOn = e.target.checked; trail = []; if (trailOn) mark(); draw(); };
+    $("#slD").oninput = (e) => { const h = ms - midnight(); go(new Date(year(), 0, 1 + +e.target.value).getTime() + h); };
+    $("#slH").oninput = (e) => go(midnight() + e.target.value * 36e5);
+    $("#slL").oninput = (e) => { lat = +e.target.value; draw(); };
+    $("#slPl").onclick = (e) => { const b = e.target.closest("[data-l]"); if (b) { lat = +b.dataset.l; draw(); } };
+    $("#slForm").onsubmit = (e) => { e.preventDefault(); find(); };
+    $("#slHits").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) { go(msOf(+b.dataset.j)); if (innerWidth < 900) $("#slW").scrollIntoView({ block: "center" }); } };
+    $("#slStrip").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) go(msOf(+b.dataset.j)); };
+    drag();
+    paintFreeze();
+  }
+
+  function paintFreeze() {
+    el.querySelectorAll("#slFreeze button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.f === freeze));
+    $("#slWhy").textContent = FREEZE.find((f) => f[0] === freeze)[2];
+    $("#slSpO").textContent = `${SPEED[freeze][speed]} ${UNIT[freeze]}`;
+  }
+  function setFreeze(f) { freeze = f; acc = 0; setAnchor(); trail = []; if (trailOn) mark(); paintFreeze(); draw(); }
+  function setAnchor() { const q = sky.at(jd()); anchor = q && { e: norm(q.moon - q.sun), m: q.moon }; }
+  function mark() { const q = sky.at(jd()); if (q) { trail.push([q.sun, q.moon]); if (trail.length > 400) trail.shift(); } }
+
+  // ---------- el tiempo ----------
+  let loading = 0;
+  /** Va a un momento. Si cae en años que no están, los pide y recién entonces dibuja. */
+  async function go(t, { keep = false } = {}) {
+    if (!keep) { stop(); trail = []; }
+    const y = new Date(t).getFullYear();
+    if (!(y >= MIN + 1 && y <= MAX - 1)) { stop(); return false; }
+    if (!sky.has(jdOf(t)) || !sky.hasYear(y)) {
+      const my = ++loading;
+      try { await need(y - 1, y + 1); fail(null); } catch (e) { fail(e); stop(); return false; }
+      if (my !== loading) return false;
+    }
+    ms = t;
+    if (!keep) setAnchor();
+    if (trailOn) mark();
+    draw();
+    return true;
+  }
+  function stepTime(n) {
+    if (freeze === "none") return ms + n * 36e5;
+    if (freeze === "hour") { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds()).getTime(); }
+    let j = jd();
+    for (let i = 0; i < Math.abs(n) && j != null; i++) {
+      j = freeze === "phase" ? nextReturn((x) => sky.elong(x), anchor.e, j, Math.sign(n), SYNODIC) : nextReturn((x) => sky.at(x)?.moon ?? null, anchor.m, j, Math.sign(n), TROPICAL);
+    }
+    return j == null ? null : msOf(j);
+  }
+  async function step(n) {
+    if (freeze === "phase" || freeze === "moon") { const y = year(); try { await need(y - 1, y + 1); } catch (e) { fail(e); stop(); return; } }
+    const t = stepTime(n);
+    if (t != null) await go(t, { keep: true }); else stop();
+  }
+  function play() {
+    if (!sky.parts.length) return;
+    acc = 0; last = performance.now(); $("#slPlay").textContent = "Pausar";
+    let busy = false;
+    const tick = async (now) => {
+      raf = requestAnimationFrame(tick);
+      if (busy) { last = now; return; }
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+      const v = SPEED[freeze][speed] * dt;
+      if (freeze === "none") { busy = true; await go(ms + v * 36e5, { keep: true }); busy = false; return; }
+      acc += v;
+      const n = Math.floor(acc);
+      if (n) { acc -= n; busy = true; await step(n); busy = false; }
+    };
+    raf = requestAnimationFrame(tick);
+  }
+  function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; if (built) $("#slPlay").textContent = "Recorrer"; }
+
+  // ---------- la rueda ----------
+  const C = 320, R0 = 292, R1 = 246, RS = 214, RM = 166, RA = 132;
+  const xy = (l, r, as) => { const a = ((l - as) * Math.PI) / 180; return [+(C - r * Math.cos(a)).toFixed(2), +(C + r * Math.sin(a)).toFixed(2)]; };
+  const seg = (a, b, cls) => `<line class="${cls}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`;
+  function moonAt(e, [x, y], d, s = south()) {
+    const pic = moonIcon(e, s).startsWith("<span");                  // estilo pergamino: la Luna pintada, con su sombra
+    const size = `x="${x - d / 2}" y="${y - d / 2}" width="${d}" height="${d}"`;
+    return pic ? `<image href="cielo/planetas/moon.webp" ${size}/>${moonShade(e, s).replace("<svg ", `<svg ${size} `)}`
+      : moonIcon(e, s).replace('<svg class="moon"', `<svg class="sl-mi" ${size}`);
+  }
+  function wheel(q, e, an, cusps, asp) {
+    const as = an.asc, P = (l, r) => xy(l, r, as);
+    let s = `<circle class="sl-band" cx="${C}" cy="${C}" r="${(R0 + R1) / 2}" stroke-width="${R0 - R1}"/><path class="sl-under" d="M${C - R1} ${C}A${R1} ${R1} 0 0 0 ${C + R1} ${C}Z"/>`;
+    for (let i = 0; i < 12; i++) {
+      const g = P(i * 30 + 15, (R0 + R1) / 2);
+      s += seg(P(i * 30, R1), P(i * 30, R0), "sl-sep") + `<g class="sl-sg" data-el="${ELEMENT[i % 4]}"><title>${SIGNS[i]}</title>${glyphAt(SIGN_SVG[i], g[0], g[1], 27)}</g>`;
+    }
+    cusps.forEach((c, i) => {
+      if (i % 3) s += seg(P(c, RA), P(c, R1), "sl-cusp");
+      const m = P(c + norm(cusps[(i + 1) % 12] - c) / 2, RA + 13);
+      s += `<text class="sl-hn" x="${m[0]}" y="${m[1]}">${i + 1}</text>`;
+    });
+    s += `<circle class="sl-in" cx="${C}" cy="${C}" r="${RA}"/>`;
+    for (const [l, t, r] of [[as, "ASC", 1], [an.mc, "MC", 1], [as + 180, "DESC", 1], [an.mc + 180, "FC", 1]]) { const p = P(l, R0 + 21); s += seg(P(l, RA), P(l, R1), "sl-axis") + `<text class="sl-ax" x="${p[0]}" y="${p[1]}">${t}</text>`; }
+    trail.forEach(([a, b], i) => { const o = (0.25 + 0.6 * (i / trail.length)).toFixed(2), p = P(a, R1 - 7), m = P(b, R1 - 15); s += `<circle class="sl-ts" cx="${p[0]}" cy="${p[1]}" r="3" opacity="${o}"/><circle class="sl-tm" cx="${m[0]}" cy="${m[1]}" r="3" opacity="${o}"/>`; });
+    const o = P(q.sun, RA), mp = P(q.moon, RA);
+    for (const a of CYCLE) { const p = P(q.sun + a.e, RA); if (a.e) s += seg(o, p, `sl-fan ${a.cls}`); s += `<circle class="sl-dot ${a.cls}" cx="${p[0]}" cy="${p[1]}" r="4"/>`; }
+    s += seg(o, mp, `sl-line ${asp ? asp.cls : ""}`) + seg(o, P(q.sun, R1), "sl-ray") + seg(mp, P(q.moon, R1), "sl-ray");
+    const sp = P(q.sun, RS);
+    return s + `<g class="sl-grab" data-g="sun">${discWheel("sun", sp[0], sp[1], 50)}</g><g class="sl-grab" data-g="moon">${moonAt(e, P(q.moon, RM), 52)}</g>`;
+  }
+
+  function bars(j0) {
+    const X = (h) => 46 + h * 10.6;
+    const row = (who, y) => { const a = dayArc(sky, who, j0, lat, lon); return { a, s: `<rect class="sl-b0" x="46" y="${y}" width="254.4" height="14" rx="4"/>` + a.spans.map(([p, q]) => `<rect class="sl-b b-${who}" x="${X(p).toFixed(1)}" y="${y}" width="${Math.max(0, (q - p) * 10.6).toFixed(1)}" height="14" rx="4"/>`).join("") }; };
+    const a = row("sun", 4), b = row("moon", 26), n = X((ms - midnight()) / 36e5).toFixed(1);
+    const t = (r) => (r.spans.length === 0 ? "no sale en todo el día" : r.rise == null && r.set == null ? "no se pone en todo el día" : `${r.rise == null ? "hoy no sale" : "sale " + hhmm(r.rise)} · ${r.set == null ? "hoy no se pone" : "se pone " + hhmm(r.set)}`);
+    return `<svg viewBox="0 0 306 60" role="img" aria-label="Horas sobre el horizonte"><text x="0" y="15">Sol</text>${a.s}<text x="0" y="37">Luna</text>${b.s}<line class="sl-nowl" x1="${n}" x2="${n}" y1="0" y2="44"/>${[0, 6, 12, 18, 24].map((h) => `<text class="h" x="${X(h)}" y="57">${h}</text>`).join("")}</svg><p>Sol: ${t(a.a)}<br>Luna: ${t(b.a)}</p>`;
+  }
+
+  function strip() {
+    const y = year(), a = jdOf(new Date(y, 0, 1).getTime()), b = jdOf(new Date(y + 1, 0, 1).getTime()), X = (j) => 190 + ((j - a) / (b - a)) * 900;
+    if (stripY !== y) {
+      stripY = y;
+      $("#slY").textContent = y;
+      let s = CYCLE.map((c, i) => `${moonAt(c.e, [10, 16 + i * 20], 16, api.south())}<text x="26" y="${20 + i * 20}">${c.name}</text><line class="sl-sl" x1="190" x2="1090" y1="${16 + i * 20}" y2="${16 + i * 20}"/>`).join("");
+      let w = `M190 206`;
+      for (let k = 0; k <= 730; k++) { const j = a + (k / 730) * (b - a); w += `L${X(j).toFixed(1)} ${(206 - 30 * illum(sky.elong(j))).toFixed(1)}`; }
+      s += `<path class="sl-wave" d="${w}L1090 206Z"/><text x="26" y="196">Luz de la Luna</text>`;
+      for (let m = 0; m < 12; m++) s += `<text class="m" x="${((X(jdOf(new Date(y, m, 1).getTime())) + X(jdOf(new Date(y, m + 1, 1).getTime()))) / 2).toFixed(1)}" y="224">${MON[m]}</text>`;
+      for (const { jd: j, goal } of crossings((x) => sky.elong(x), CYCLE.map((c) => c.e), a, b)) {
+        const i = CYCLE.findIndex((c) => c.e === goal), x = X(j).toFixed(1), t = msOf(j);
+        s += `<g class="sl-hit" data-j="${j}"><title>${CYCLE[i].name}: ${fecha(t)} ${hora(t)}, Luna en ${SIGNS[Math.floor(sky.at(j).moon / 30)]}</title><circle class="pad" cx="${x}" cy="${16 + i * 20}" r="10"/><circle class="sl-dot ${CYCLE[i].cls}" cx="${x}" cy="${16 + i * 20}" r="5"/></g>`;
+      }
+      $("#slStrip").innerHTML = s + `<line id="slCur" class="sl-nowl" y1="4" y2="208"/>`;
+    }
+    const x = X(jd()).toFixed(1); $("#slCur").setAttribute("x1", x); $("#slCur").setAttribute("x2", x);
+  }
+
+  let dayKey = "", barHTML = null;
+  function draw() {
+    const j = jd(), q = sky.at(j);
+    if (!q) return;
+    const e = norm(q.moon - q.sun), an = angles(j, lat, lon), cusps = cuspsAt(j, lat, lon, api.hsys()), asp = aspectOf(e), d = new Date(ms);
+    cur = { q, e, an };
+    $("#slW").innerHTML = wheel(q, e, an, cusps, asp);
+    $("#slDate").textContent = fecha(ms); $("#slHour").textContent = hora(ms);
+    $("#slMoon").innerHTML = moonIcon(e, south());
+    $("#slPhase").textContent = phaseName(e);
+    $("#slAsp").textContent = asp ? `${asp.name}, orbe ${fmtOrb(asp.orb)}` : `A ${Math.floor(e)}° del Sol, sin aspecto mayor`;
+    const up = altitude(sky, "moon", j, lat, lon) >= 0, day = altitude(sky, "sun", j, lat, lon) >= 0;
+    $("#slVis").textContent = `${Math.round(illum(e) * 100)} % iluminada · ${!up ? "bajo el horizonte" : Math.min(e, 360 - e) < 12 ? "arriba, pero no se ve" : day ? "arriba, de día" : "visible en la noche"}`;
+    const row = (id, l) => `<div><dt>${badge(id)}</dt><dd><span class="g">${signHTML(Math.floor(l / 30))}</span>${SIGNS[Math.floor(l / 30)]} ${fmtPos(l)}<small>Casa ${houseOf(l, cusps)}</small></dd></div>`;
+    $("#slPos").innerHTML = row("sun", q.sun) + row("moon", q.moon);
+    $("#slBars").innerHTML = bars(jdOf(midnight()));
+    const y0 = new Date(d.getFullYear(), 0, 1), doy = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 1)) / 864e5);
+    $("#slD").max = new Date(d.getFullYear(), 1, 29).getMonth() === 1 ? 365 : 364; $("#slD").value = doy; $("#slDO").textContent = `${d.getDate()} ${MON[d.getMonth()]}`;
+    $("#slH").value = Math.floor(hourOf() * 4) / 4; $("#slHO").textContent = hora(ms);
+    $("#slL").value = lat; $("#slLO").textContent = latTxt(lat);
+    el.querySelectorAll("#slPl button").forEach((b) => b.setAttribute("aria-pressed", Math.abs(b.dataset.l - lat) < 0.06));
+    strip();
+  }
+
+  // ---------- arrastrar ----------
+  // Sol = hora (una vuelta por día) · Luna = días (12° por día respecto del horizonte) · zodíaco = el año, con la hora quieta
+  function drag() {
+    const svg = $("#slW");
+    let g = null;
+    const ang = (ev) => { const b = svg.getBoundingClientRect(), x = ((ev.clientX - b.left) / b.width) * 684 - 22 - C, y = ((ev.clientY - b.top) / b.height) * 640 - C; return { a: (Math.atan2(y, -x) * 180) / Math.PI, r: Math.hypot(x, y) }; };
+    svg.addEventListener("pointerdown", (ev) => {
+      const hit = ev.target.closest("[data-g]")?.dataset.g, p = ang(ev), what = hit || (p.r > R1 - 4 && p.r < R0 + 6 ? "ring" : null);
+      if (!what || !cur) return;
+      stop(); trail = []; g = { what, a: p.a, sum: 0, ms }; svg.setPointerCapture(ev.pointerId); svg.dataset.drag = what; ev.preventDefault();
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      if (!g) return;
+      const p = ang(ev); g.sum += angDiff(p.a, g.a); g.a = p.a;
+      const day = (n) => { const d = new Date(g.ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes()).getTime(); };
+      go(g.what === "sun" ? g.ms - (g.sum / 15) * 36e5 : g.what === "moon" ? day(Math.round(g.sum / 12.19)) : day(Math.round(-g.sum / 0.9856)));
+    });
+    const end = () => { g = null; delete svg.dataset.drag; };
+    svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+  }
+
+  // ---------- buscar ----------
+  async function find() {
+    const v = (id) => ($(id).value === "" ? null : +$(id).value), yrs = v("#fY"), a = $("#fA").value, y = year(), out = $("#slN");
+    out.textContent = "Buscando…";
+    try { await need(y, Math.min(MAX, y + yrs)); } catch (e) { out.textContent = ""; fail(e); return; }
+    const goals = a === "" ? CYCLE.map((c) => c.e) : a === "now" ? [cur.e] : [+a], end = new Date(ms); end.setFullYear(y + yrs);
+    hits = search(sky, { goals, from: jd() + (a === "now" ? 1 : 0), to: jdOf(end.getTime()), moonSign: v("#fM"), sunSign: v("#fS"), house: v("#fC"), up: v("#fU") == null ? null : !!v("#fU"), lat, lon, sys: api.hsys() });
+    const years = yrs === 1 ? "el próximo año" : `los próximos ${yrs} años`;
+    out.textContent = hits.length ? `${hits.length} ${hits.length === 1 ? "momento" : "momentos"} en ${years}${hits.length > 120 ? ". Se muestran los primeros 120" : ""}. Tocá uno para verlo en la rueda.` : `Ninguno en ${years}. Probá con más años o con menos condiciones.`;
+    $("#slHits").innerHTML = hits.slice(0, 120).map((h) => {
+      const t = msOf(h.jd), c = CYCLE.find((x) => x.e === h.goal);
+      return `<li><button type="button" data-j="${h.jd}"><span class="sl-hm">${moonIcon(h.goal, south())}</span><span><strong>${fecha(t)} · ${hora(t)}</strong><small>${c ? c.name : phaseName(h.goal)} · Luna en ${SIGNS[Math.floor(h.moon / 30)]}, casa ${h.house}</small></span></button></li>`;
+    }).join("");
+  }
+
+  return {
+    async show() {
+      if (!built) build();
+      stripY = null;
+      await go(ms, { keep: !!sky.parts.length });
+      if (!anchor) setAnchor();
+    },
+    stop,
+    /** Para las pruebas. */
+    state: () => ({ ms, lat, freeze, ...cur }),
+  };
+}

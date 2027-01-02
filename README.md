@@ -916,6 +916,8 @@ static/           interfaz
   index.html, style.css, app.js     página y lógica
   wheel.js                          dibujo de la rueda
   zoom.js                           zoom y pantalla completa de la rueda
+  sol-luna.js, sol-luna.css         Sol y Luna: la rueda de los dos, para mover, congelar y buscar
+  sol-luna-calc.js                  sus cuentas (sin DOM: se prueban con node); las posiciones, de /api/sun-moon
   cielo3d.js, cielo3d.css           Cielo 3D: la esfera, el horizonte, las guías y el paso a la rueda
   cielo3d-geo.js, cielo-ahora.js    su geometría y «Ahora» (sin DOM: se prueban con node)
   apuntar.js                        «Apuntar»: los sensores del celular y del iPad, y el norte magnético

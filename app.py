@@ -55,7 +55,7 @@ GLOBAL_LIMITER = None          # entre todos
 HEAVY = Slots(3)               # cálculos pesados a la vez
 TRUSTED_PROXIES = 1            # cuántos proxies hay delante; la IP es la que anotó el último
 COST = {"/api/chart": 1, "/api/transits": 2, "/api/synastry": 2, "/api/transit-calendar": 20, "/api/validate-chart": 0.5,
-        "/api/featured": 6, "/api/upcoming": 8, "/api/moon": 1, "/api/moon-calendar": 3,
+        "/api/featured": 6, "/api/upcoming": 8, "/api/moon": 1, "/api/moon-calendar": 3, "/api/sun-moon": 4,
         "/api/sync/pull": 0.5, "/api/sync/push": 1, "/api/places": 0.2}
 HEAVY_PATHS = {"/api/transit-calendar", "/api/featured", "/api/upcoming"}     # los que recorren años o meses
 
@@ -79,6 +79,7 @@ COMPUTE = {
     "/api/upcoming": lambda d: astro.upcoming_events(_obj(d, "natal"), _obj(d, "at"), d.get("days", 30)),
     "/api/moon": astro.moon_now,
     "/api/moon-calendar": astro.moon_month,
+    "/api/sun-moon": astro.sun_moon_table,
 }
 
 
