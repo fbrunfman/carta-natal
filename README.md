@@ -82,7 +82,7 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
   **En el celular** la barra es solo el ícono de las secciones y el engranaje (se van con el scroll), y la barra de abajo de
   la carta suma **Inicio**.
 - **Seis páginas** (Inicio · Luna · Cielo 3D · Carta · Mis cartas · Combinar). La dirección lleva la página
-  (`#inicio`, `#luna`, `#luna/2026-10`, `#cielo`, `#carta`, `#cartas`, `#combinar`): el botón «atrás» del celular vuelve del calendario al inicio y al
+  (`#inicio`, `#sol-luna`, `#luna` y `#luna/2026-10` (el mes, en Sol y Luna), `#cielo`, `#carta`, `#cartas`, `#combinar`): el botón «atrás» del celular vuelve del calendario al inicio y al
   recargar queda la misma página. Sin nada en la dirección se abre **Inicio**.
   - **Cielo 3D** (`#cielo`): el cielo de **ahora** a pantalla completa, con todas las herramientas (Esfera y Horizonte, Qué se ve,
     Capas, Ángulos, Guía, latitud y hora). Con **«Cargar una carta ▾»** (o el buscador de arriba) se ve el cielo de cualquier carta
@@ -162,12 +162,12 @@ de Terminal. Esta forma no cierra el servidor sola (eso lo hace `Carta natal.app
     después solo las cartas nuevas, editadas o con otra configuración. Abrir o crear una carta guardada (con la hora de
     nacimiento, en Natal) ya deja sus posiciones, sin pedir nada más. Si una falla se dice cuál y hay «Reintentar».
     Test: `e2e_miscartas`.
-  - **Luna** (calendario lunar): el mes en una grilla de lunes a domingo, con la fase de cada día (al mediodía), el
-    signo en que termina el día y, el día que la Luna cambia de signo, **la hora del cambio**. Arriba, las fases
-    principales del mes (nueva, cuarto creciente, llena, cuarto menguante) con día, hora y signo. Flechas y «Hoy»
-    para cambiar de mes (de 1800 a 2400; cambiar de mes no suma pasos al historial), hoy resaltado y un selector
-    **Sur / Norte** (en el hemisferio sur la Luna creciente se ve iluminada a la izquierda; se recuerda). Las horas
-    son las de la zona horaria del navegador.
+  - **Sol y Luna** (`sol-luna.js`): la rueda de los dos para explorar. Se arrastra (el Sol cambia la hora; la Luna, el día; el
+    zodíaco, el año), se avanza de a hora, día, fase o vuelta, se cambia la latitud y se buscan momentos del ciclo. Abajo, el
+    calendario con dos vistas: **Mes** (grilla de lunes a domingo con la fase de cada día al mediodía, el signo en que termina y
+    la hora en que la Luna cambia de signo; arriba, las fases principales) y **Año** (todos los aspectos exactos). Tocar un día,
+    una fase o un punto lleva la rueda ahí. `#luna` y `#luna/AAAA-M` abren el mes. Horas de la zona del navegador; el
+    hemisferio desde el que se ve la Luna sale de la latitud.
   - **Carta**: todo lo de abajo (natal, tránsitos, sinastría), como siempre. Si no hay ninguna carta abierta y hay
     guardadas, abre la primera. **Cambiar de carta**: la lupa
     al lado del nombre abre la lista de las cartas guardadas (con su fecha y la abierta marcada) y un buscador **por nombre
@@ -946,7 +946,7 @@ static/           interfaz
   defaults-local.js                 tu carta de arranque en la versión local (si lo borrás, el formulario arranca vacío)
   stair.js                          matriz de aspectos en escalera
   elements.js                       balance de elementos y regente del Ascendente (moderno)
-  moon.js                           la Luna del inicio, el calendario lunar: grilla del mes, íconos de fase
+  moon.js                           la Luna del inicio y la grilla del mes de Sol y Luna, íconos de fase
   sky.js                            el mapa del inicio: signos alrededor, Sol, Luna y planetas en su lugar sin encimarse (sin DOM: se prueba con node)
   poems.js                          los poemas de la Luna (por signo; se leen al tocar la Luna del inicio) y cómo se eligen y se dibujan
   combos.js, combinar.js            la pestaña Combinar (beta): cómo se busca por planetas y la pantalla

@@ -125,7 +125,6 @@ export const compute = {
   upcoming: (natal, at, days) => post("/api/upcoming", { natal, at, days }),
   synastry: (a, b) => post("/api/synastry", { a, b }),
   moon: (tz) => post("/api/moon", { tz }).catch(staleServer),
-  moonMonth: (year, month, tz) => post("/api/moon-calendar", { year, month, tz }).catch(staleServer),
   sunMoon: (from, years) => post("/api/sun-moon", { from, years }).catch(staleServer),
   calendar: (natal, start, months, scope) => post("/api/transit-calendar", { natal, start, months, scope }),
 };

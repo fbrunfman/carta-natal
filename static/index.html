@@ -60,7 +60,6 @@
       <button type="button" id="appMenuBtn" class="tb-app" aria-haspopup="true" aria-expanded="false" aria-controls="appMenu" aria-label="Secciones: Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span id="appMenuLabel">Inicio</span><svg class="tb-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
       <nav class="tb-menu" id="appMenu" aria-label="Secciones" hidden>
         <a href="#inicio" id="navHome">Inicio</a>
-        <a href="#luna" id="navMoon">Luna</a>
         <a href="#sol-luna" id="navSolLuna">Sol y Luna</a>
         <a href="#cielo" id="navSky">Cielo 3D</a>
         <a href="#carta" id="navChart">Carta<small id="navChartName"></small></a>
@@ -131,28 +130,6 @@
 
     <!-- Sol y Luna: la rueda de los dos, para mover, congelar y buscar (sol-luna.js la arma entera) -->
     <section id="solLuna" class="page" aria-labelledby="solLunaTitle" hidden></section>
-
-    <section id="lunar" class="page" aria-labelledby="lunarTitle" hidden>
-      <header class="head">
-        <h2 id="lunarTitle">Calendario lunar</h2>
-        <p id="lunarSub"></p>
-      </header>
-      <div class="mnav">
-        <div class="stepper mstep" role="group" aria-label="Cambiar de mes">
-          <button type="button" id="mPrev" aria-label="Mes anterior" title="Mes anterior">‹</button>
-          <strong id="mTitle" aria-live="polite"></strong>
-          <button type="button" id="mNext" aria-label="Mes siguiente" title="Mes siguiente">›</button>
-        </div>
-        <button type="button" id="mToday" class="secondary compact">Hoy</button>
-        <div class="seg" id="hemi" role="group" aria-label="Hemisferio desde el que se mira la Luna">
-          <button type="button" data-h="s" aria-pressed="true" title="Hemisferio sur: la Luna creciente se ve iluminada a la izquierda">Sur</button>
-          <button type="button" data-h="n" aria-pressed="false" title="Hemisferio norte: la Luna creciente se ve iluminada a la derecha">Norte</button>
-        </div>
-      </div>
-      <div id="mErr" class="error" role="alert" hidden></div>
-      <div id="mPhases"></div>
-      <div id="mGrid" aria-busy="false"></div>
-    </section>
 
     <!-- Combinar (beta): se pintan uno o más planetas y sale algo que los junta (texto, biografía, película o canción) -->
     <!-- Mis cartas: todas, en orden alfabético, de a páginas; se buscan por nombre, por inicial y por posiciones -->

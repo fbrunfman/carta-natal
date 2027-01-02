@@ -13,7 +13,7 @@ import { initPlanetDialog } from "./planet-dialog.js";
 import { initZoom } from "./zoom.js";
 import { initAspectDialog } from "./aspect-dialog.js";
 import { featuredHTML, upcomingHTML, SOON_PERIODS } from "./summary.js";
-import { moonLinesHTML, moonIcon, moonShade, setMoonArt, phasesHTML, calendarHTML, monthTitle, todayIn } from "./moon.js";
+import { moonLinesHTML, moonIcon, moonShade, setMoonArt, todayIn } from "./moon.js";
 import { layoutSky, planetHTML, skyInfoHTML, skyShellHTML, natalRingHTML, natalInfoHTML } from "./sky.js";
 import { eventsOf } from "./hoy.js";
 import { miniWheel } from "./mini.js";
@@ -3450,7 +3450,7 @@ document.querySelectorAll(".seg.orb button").forEach((b) => b.addEventListener("
 // tiene todo el alto. En el celular la barra es solo el botón del menú y el de la configuración.
 const root = document.documentElement;
 const appBtn = $("#appMenuBtn"), appMenu = $("#appMenu");
-const PAGE_NAME = { home: "Inicio", lunar: "Luna", solluna: "Sol y Luna", sky: "Cielo 3D", chart: "Carta", charts: "Mis cartas", gallery: "Galería", combine: "Combinar" };
+const PAGE_NAME = { home: "Inicio", solluna: "Sol y Luna", sky: "Cielo 3D", chart: "Carta", charts: "Mis cartas", gallery: "Galería", combine: "Combinar" };
 function setAppMenu(open, focus = false) {
   appMenu.hidden = !open;
   appBtn.setAttribute("aria-expanded", String(open));
@@ -3542,7 +3542,7 @@ const cfg0 = initSettings((cfg, what) => {
   if (what === "look") {
     paintTheme(); setMoonArt(cfg.look === "parch");
     if (chart) render();
-    if (page === "lunar" && lunarData) paintMonth(lunarData);
+    if (page === "solluna") solLuna.redraw();
     if (page === "home" && moon.now) paintSky();
   }
   if (page === "charts") queueMicrotask(renderMyCharts);      // otros orbes o aspectos duros: la búsqueda cambia
@@ -3940,13 +3940,13 @@ function setupPublic() {
 const formReady = (v) => !!(v.date && v.time && String(v.lat) !== "" && String(v.lon) !== "" &&
   (v.manual ? String(v.offset ?? "") !== "" : v.tz));
 
-// ---------- páginas: inicio (la Luna), calendario lunar y carta ----------------------------------------------
-// Se navega con el # de la dirección (#inicio, #luna, #luna/2026-10, #cielo, #carta): el botón «atrás» del celular vuelve del
+// ---------- páginas: inicio (la Luna), Sol y Luna, carta… ----------------------------------------------
+// Se navega con el # de la dirección (#inicio, #sol-luna, #luna y #luna/2026-10 para su calendario, #cielo, #carta): el botón «atrás» del celular vuelve del
 // calendario al inicio y al recargar queda la misma página. Sin # se abre el inicio.
-const moon = { now: null, nowAt: 0, nowSeq: 0, err: null, months: new Map(), cal: null, calSeq: 0, timer: 0, south: true,
+const moon = { now: null, nowAt: 0, nowSeq: 0, err: null, timer: 0,
+  get south() { return homePlace().lat <= 0; },          // desde dónde se mira la Luna: sale del lugar
   poem: null, poemSign: -1 };                  // el poema de la Luna: se elige al entrar al inicio y se lee al tocarla
-try { moon.south = localStorage.getItem("carta:hemi") !== "n"; } catch {}
-let page = "";                       // "home" | "lunar" | "sky" | "combine" | "chart"
+let page = "";                       // "home" | "solluna" | "sky" | "combine" | "chart"
 let chartStarted = false;            // ya se pidió la carta (al entrar a «Carta» o al elegir una)
 const moonTz = () => browserTz() || "UTC";
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -3984,7 +3984,7 @@ function parseRoute() {
   const m = /^luna(?:\/(.*))?$/.exec(h);
   if (m) {                                            // #luna/AAAA-M; con cualquier otra cosa, el mes actual
     const ym = /^(\d{4})-(\d{1,2})$/.exec(m[1] || "");
-    return { page: "lunar", y: ym ? +ym[1] : null, m: ym ? +ym[2] : null };
+    return { page: "solluna", month: true, y: ym ? +ym[1] : null, m: ym ? +ym[2] : null };
   }
   return { page: "home" };
 }
@@ -3993,7 +3993,6 @@ function setPage(r) {
   const prev = page;
   page = r.page;
   $("#home").hidden = page !== "home";
-  $("#lunar").hidden = page !== "lunar";
   $("#solLuna").hidden = page !== "solluna";
   $("#combine").hidden = page !== "combine";
   $("#charts").hidden = page !== "charts";
@@ -4002,7 +4001,7 @@ function setPage(r) {
   $("#skyPage").hidden = page !== "sky";
   paintBar();
   if (page !== "chart") { sky3d.hide(); hideFicha(); if ($("#notesDlg").open) closeNotes(true); }
-  for (const [id, p] of [["navHome", "home"], ["navMoon", "lunar"], ["navSolLuna", "solluna"], ["navSky", "sky"], ["navChart", "chart"], ["navCharts", "charts"], ["navGallery", "gallery"], ["navCombine", "combine"]]) {
+  for (const [id, p] of [["navHome", "home"], ["navSolLuna", "solluna"], ["navSky", "sky"], ["navChart", "chart"], ["navCharts", "charts"], ["navGallery", "gallery"], ["navCombine", "combine"]]) {
     if (page === p) $("#" + id).setAttribute("aria-current", "page"); else $("#" + id).removeAttribute("aria-current");
   }
   $("#appMenuLabel").textContent = PAGE_NAME[page];
@@ -4020,8 +4019,7 @@ function setPage(r) {
   }
   if (page === "home") startHome();
   else if (page === "sky") bigSky.startNow();
-  else if (page === "solluna") solLuna.show();
-  else if (page === "lunar") showLunar(r.y, r.m);
+  else if (page === "solluna") solLuna.show(r);
   else if (page === "combine") showCombine();
   else if (page === "charts") renderMyCharts();
   else if (page === "gallery") renderGallery();
@@ -4035,7 +4033,7 @@ function route() {
   const link = takeSyncLink();                    // …/#sync=CÓDIGO: pregunta si conectar (y sigue al inicio)
   if (link) (syncReady || Promise.resolve()).then(() => offerSyncLink(link));
   const r = parseRoute();
-  if (page === r.page && !(r.page === "lunar" && r.y && (moon.cal?.y !== r.y || moon.cal?.m !== r.m))) return;
+  if (page === r.page) { if (r.month) solLuna.show(r); return; }
   setPage(r);
 }
 function go(hash) {
@@ -4043,9 +4041,8 @@ function go(hash) {
   route();
 }
 addEventListener("hashchange", route);
-appMenu.querySelectorAll("a").forEach((a) => a.addEventListener("click", (e) => {
+appMenu.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => {
   setAppMenu(false);
-  if (a.id === "navMoon" && page === "lunar") { e.preventDefault(); lunarTo(0, 0, true); }     // ya estás en el calendario: vuelve a este mes
 }));
 
 // -- inicio: el cielo de ahora, con la Luna abajo a la izquierda
@@ -5336,79 +5333,6 @@ function renderMyCharts() {
   } else nav.replaceChildren();
 }
 
-// -- calendario lunar
-function paintHemi() {
-  document.querySelectorAll("#hemi button").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.h === "s") === moon.south));
-}
-let lunarData = null;
-function paintMonth(data) {
-  lunarData = data;
-  $("#mPhases").innerHTML = phasesHTML(data, moon.south);
-  $("#mGrid").innerHTML = calendarHTML(data, moon.south, todayIn(moonTz()));
-}
-
-async function showLunar(y, m) {
-  const tz = moonTz();
-  if (!y || !m || m < 1 || m > 12 || y < 1800 || y > 2400) [y, m] = todayIn(tz).slice(0, 7).split("-").map(Number);
-  moon.cal = { y, m };
-  paintHemi();
-  $("#mTitle").textContent = cap(monthTitle(y, m));
-  $("#lunarSub").textContent = `Fase y signo de la Luna día por día · horas de ${tz}`;
-  $("#mPrev").disabled = y === 1800 && m === 1;
-  $("#mNext").disabled = y === 2400 && m === 12;
-  $("#mErr").hidden = true;
-  const key = `${tz}|${y}-${m}`;
-  const grid = $("#mGrid");
-  const my = ++moon.calSeq;
-  let data = moon.months.get(key);
-  if (!data) {
-    grid.setAttribute("aria-busy", "true");
-    $("#mPhases").replaceChildren();
-    grid.innerHTML = `<p class="muted pad">Calculando…</p>`;
-    try {
-      data = await compute.moonMonth(y, m, tz);
-    } catch (e) {
-      if (my !== moon.calSeq) return;
-      grid.setAttribute("aria-busy", "false");
-      grid.replaceChildren();
-      const err = $("#mErr");
-      err.hidden = false;
-      err.replaceChildren(
-        Object.assign(document.createElement("strong"), { textContent: e instanceof TypeError ? "No se pudo conectar con el servidor" : "No se pudo calcular el mes" }),
-        document.createTextNode(e instanceof TypeError ? "Probá de nuevo en unos segundos." : e.message),
-      );
-      return;
-    }
-    if (my !== moon.calSeq) return;
-    if (moon.months.size > 36) moon.months.clear();
-    moon.months.set(key, data);
-  }
-  grid.setAttribute("aria-busy", "false");
-  paintMonth(data);
-}
-
-/** Cambiar de mes no suma pasos al historial: «atrás» sigue volviendo al inicio. */
-function lunarTo(y, m, isToday = false) {
-  history.replaceState(null, "", isToday ? "#luna" : `#luna/${y}-${m}`);
-  showLunar(y, m);
-}
-function stepMonth(d) {
-  const { y, m } = moon.cal;
-  const t = y * 12 + (m - 1) + d;
-  lunarTo(Math.floor(t / 12), (t % 12) + 1);
-}
-$("#mPrev").addEventListener("click", () => stepMonth(-1));
-$("#mNext").addEventListener("click", () => stepMonth(1));
-$("#mToday").addEventListener("click", () => lunarTo(0, 0, true));
-document.querySelectorAll("#hemi button").forEach((b) => b.addEventListener("click", () => {
-  const south = b.dataset.h === "s";
-  if (south === moon.south) return;
-  moon.south = south;
-  try { localStorage.setItem("carta:hemi", south ? "s" : "n"); } catch {}
-  paintHemi();
-  if (page === "lunar") { const d = moon.months.get(`${moonTz()}|${moon.cal.y}-${moon.cal.m}`); if (d) paintMonth(d); }
-  if (page === "home" && moon.now) renderHome();
-}));
 
 // ---------- arranque ------------------------------------------------------
 async function init() {

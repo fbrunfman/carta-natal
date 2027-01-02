@@ -2,8 +2,8 @@
 // fases o vueltas de la Luna y se buscan momentos del ciclo. Las cuentas están en sol-luna-calc.js.
 import { ASPECT, SIGNS, ELEMENT, signHTML, fmtPos, fmtOrb, discWheel, badge } from "./astro-data.js";
 import { SIGN_SVG, glyphAt } from "./glyphs.js";
-import { moonIcon, moonShade } from "./moon.js";
-import { Sky, CYCLE, SYNODIC, TROPICAL, jdOf, msOf, aspectOf, phaseName, illum, nextReturn, crossings, angles, cuspsAt, houseOf, altitude, dayArc, search, exactNear, around } from "./sol-luna-calc.js";
+import { moonIcon, moonShade, calendarHTML, phasesHTML, monthTitle, todayIn } from "./moon.js";
+import { Sky, CYCLE, SYNODIC, TROPICAL, jdOf, msOf, aspectOf, phaseName, illum, nextReturn, crossings, angles, cuspsAt, houseOf, altitude, dayArc, search, exactNear, around, monthOf } from "./sol-luna-calc.js";
 import { norm, angDiff, clamp } from "./cielo3d-geo.js";
 
 const MON = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"], WD = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -29,8 +29,9 @@ export function createSolLuna(el, api) {
   const midnight = (t = ms) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
   const year = () => new Date(ms).getFullYear();
   const hourOf = () => { const d = new Date(ms); return d.getHours() + d.getMinutes() / 60; };
-  const fecha = (t, y = true) => { const d = new Date(t); return `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}${y ? " " + d.getFullYear() : ""}`; };
-  const hora = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const near = (t) => new Date(Math.round(t / 6e4) * 6e4);          // al minuto más cercano, como el resto de la app
+  const fecha = (t, y = true) => { const d = near(t); return `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}${y ? " " + d.getFullYear() : ""}`; };
+  const hora = (t) => { const d = near(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const latTxt = (v) => (Math.abs(v) < 0.05 ? "Ecuador" : `${Math.abs(v).toFixed(1).replace(".", ",")}° ${v < 0 ? "Sur" : "Norte"}`);
   const south = () => (Math.abs(lat) < 0.05 ? api.south() : lat < 0);
 
@@ -111,9 +112,13 @@ export function createSolLuna(el, api) {
           </section>
         </div>
       </div>
-      <section class="hbox sl-year" aria-labelledby="slK4">
-        <h3 class="hbox-k" id="slK4">El ciclo en <span id="slY"></span></h3>
-        <div class="sl-scroll"><svg id="slStrip" viewBox="0 0 1100 232" role="img" aria-label="Todos los aspectos exactos del año"></svg></div>
+      <section class="hbox sl-year" id="slCal" aria-label="Calendario">
+        <div class="sl-calbar">
+          <div class="seg" id="slView" role="group" aria-label="Qué calendario ver"><button type="button" data-v="month">Mes</button><button type="button" data-v="year">Año</button></div>
+          <div class="stepper mstep" role="group" aria-label="Cambiar de mes o de año"><button type="button" id="slPrev" aria-label="Anterior">‹</button><strong id="slCalT" aria-live="off"></strong><button type="button" id="slNext" aria-label="Siguiente">›</button></div>
+        </div>
+        <div id="slMonth"></div>
+        <div class="sl-scroll" id="slYear"><svg id="slStrip" viewBox="0 0 1100 232" role="img" aria-label="Todos los aspectos exactos del año"></svg></div>
       </section>`;
     $("#slTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) tab(b.dataset.t); };
     tab("go");
@@ -131,7 +136,18 @@ export function createSolLuna(el, api) {
     $("#slPl").onclick = (e) => { const b = e.target.closest("[data-l]"); if (b) { lat = +b.dataset.l; draw(); } };
     $("#slForm").onsubmit = (e) => { e.preventDefault(); find(); };
     $("#slHits").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) { go(msOf(+b.dataset.j)); if (innerWidth < 700) $("#slW").scrollIntoView({ block: "center" }); } };
-    $("#slStrip").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) go(msOf(+b.dataset.j)); };
+    $("#slStrip").onclick = (e) => { const b = e.target.closest("[data-j]"); if (b) { go(msOf(+b.dataset.j)); reveal(); } };
+    $("#slView").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) setView(b.dataset.v); };
+    $("#slPrev").onclick = () => turn(-1);
+    $("#slNext").onclick = () => turn(1);
+    const pick = (e) => {
+      const ph = e.target.closest("[data-j]"), d = e.target.closest("[data-d]");
+      if (!ph && !d) return;
+      if (e.type === "keydown") { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); }
+      if (ph) go(msOf(+ph.dataset.j)); else { const t = new Date(ms); go(new Date(mv.y, mv.m - 1, +d.dataset.d, t.getHours(), t.getMinutes()).getTime()); }
+      reveal();
+    };
+    $("#slMonth").onclick = pick; $("#slMonth").onkeydown = pick;
     drag();
     paintFreeze();
   }
@@ -241,11 +257,45 @@ export function createSolLuna(el, api) {
     return `<svg viewBox="0 0 306 60" role="img" aria-label="Horas sobre el horizonte"><text x="0" y="15">Sol</text>${a.s}<text x="0" y="37">Luna</text>${b.s}<line class="sl-nowl" x1="${n}" x2="${n}" y1="0" y2="44"/>${[0, 6, 12, 18, 24].map((h) => `<text class="h" x="${X(h)}" y="57">${h}</text>`).join("")}</svg><p>Sol: ${t(a.a)}<br>Luna: ${t(b.a)}</p>`;
   }
 
+  // ---------- el calendario: el mes (para ubicar un día) o el año (para ver el ritmo) ----------
+  let view = "month", mv = null, mvMs = "", painted = "";
+  try { if (localStorage.getItem("carta:slview") === "year") view = "year"; } catch { /* sin almacenamiento */ }
+  /** Después de elegir un día o un punto, la rueda tiene que verse. */
+  function reveal() { const r = $(".sl-when").getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) scrollTo({ top: Math.max(0, scrollY + r.top - 76), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
+  function setView(v) { view = v; try { localStorage.setItem("carta:slview", v); } catch { /* sin almacenamiento */ } calendar(); }
+  /** ‹ ›: en «Mes» se mira otro mes sin mover la rueda; en «Año» se pasa al mismo día de otro año. */
+  async function turn(n) {
+    if (view === "year") { const d = new Date(ms); d.setFullYear(d.getFullYear() + n); go(d.getTime()); return; }
+    const d = new Date(mv.y, mv.m - 1 + n, 1), y = d.getFullYear();
+    if (y <= MIN || y >= MAX) return;
+    try { await need(y - 1, y + 1); fail(null); } catch (e) { fail(e); return; }
+    mv = { y, m: d.getMonth() + 1 }; calendar();
+  }
+  function calendar() {
+    const d = new Date(ms), key = `${d.getFullYear()}-${d.getMonth() + 1}`;
+    if (key !== mvMs) { mvMs = key; mv = { y: d.getFullYear(), m: d.getMonth() + 1 }; }      // si el tiempo cambia de mes, el calendario lo sigue
+    el.querySelectorAll("#slView button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === view));
+    $("#slMonth").hidden = view !== "month"; $("#slYear").hidden = view !== "year";
+    if (view === "year") { $("#slCalT").textContent = d.getFullYear(); strip(); return; }
+    const t = monthTitle(mv.y, mv.m), tz = api.tz(), id = `${mv.y}-${mv.m}|${todayIn(tz)}|${api.south()}|${moonIcon(0, true).length}`;
+    $("#slCalT").textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    if (id !== painted) {
+      const data = monthOf(sky, mv.y, mv.m, tz);
+      if (!data) return;
+      painted = id;
+      $("#slMonth").innerHTML = phasesHTML(data, api.south()) + calendarHTML(data, api.south(), todayIn(tz));
+      const tap = (n, k, v) => { n.dataset[k] = v; n.tabIndex = 0; };
+      el.querySelectorAll("#slMonth .mphases li").forEach((li, i) => { tap(li, "j", data.phases[i].jd); li.setAttribute("role", "button"); });
+      el.querySelectorAll("#slMonth td.mday:not(.empty)").forEach((td, i) => tap(td, "d", i + 1));
+    }
+    const here = mv.y === d.getFullYear() && mv.m === d.getMonth() + 1 ? d.getDate() : 0;
+    el.querySelectorAll("#slMonth td[data-d]").forEach((td) => td.classList.toggle("sel", +td.dataset.d === here));
+  }
+
   function strip() {
     const y = year(), a = jdOf(new Date(y, 0, 1).getTime()), b = jdOf(new Date(y + 1, 0, 1).getTime()), X = (j) => 190 + ((j - a) / (b - a)) * 900;
     if (stripY !== y) {
       stripY = y;
-      $("#slY").textContent = y;
       let s = CYCLE.map((c, i) => `${moonAt(c.e, [10, 16 + i * 20], 16, api.south())}<text x="26" y="${20 + i * 20}">${c.name}</text><line class="sl-sl" x1="190" x2="1090" y1="${16 + i * 20}" y2="${16 + i * 20}"/>`).join("");
       let w = `M190 206`;
       for (let k = 0; k <= 730; k++) { const j = a + (k / 730) * (b - a); w += `L${X(j).toFixed(1)} ${(206 - 30 * illum(sky.elong(j))).toFixed(1)}`; }
@@ -295,7 +345,7 @@ export function createSolLuna(el, api) {
     $("#slH").value = Math.floor(hourOf() * 4) / 4; $("#slHO").textContent = hora(ms);
     $("#slL").value = lat; $("#slLO").textContent = latTxt(lat);
     el.querySelectorAll("#slPl button").forEach((b) => b.setAttribute("aria-pressed", Math.abs(b.dataset.l - lat) < 0.06));
-    strip();
+    calendar();
   }
 
   // ---------- arrastrar ----------
@@ -335,12 +385,19 @@ export function createSolLuna(el, api) {
   }
 
   return {
-    async show() {
+    /** `month`: se llega pidiendo el calendario (#luna o #luna/AAAA-M), así que se abre en el mes y se baja hasta ahí. */
+    async show({ month = false, y = null, m = null } = {}) {
       if (!built) build();
-      stripY = null;
+      stripY = null; painted = "";
+      if (month) { view = "month"; mvMs = ""; }
       await go(ms, { keep: !!sky.parts.length });
       if (!anchor) setAnchor();
+      if (!month) return;
+      if (y > MIN && y < MAX && m >= 1 && m <= 12) { try { await need(y - 1, y + 1); mv = { y, m }; calendar(); } catch (e) { fail(e); } }
+      const r = $("#slCal").getBoundingClientRect(); scrollTo({ top: scrollY + r.top - 76 });
     },
+    /** Cambió el estilo de la app: se vuelve a dibujar todo. */
+    redraw() { if (built && sky.parts.length) { stripY = null; painted = ""; draw(); } },
     stop,
     /** Para las pruebas. */
     state: () => ({ ms, lat, freeze, ...cur }),

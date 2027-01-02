@@ -123,3 +123,26 @@ export function search(sky, { goals, from, to, moonSign = null, sunSign = null, 
   }).filter((r) => (moonSign == null || Math.floor(r.moon / 30) === moonSign) && (sunSign == null || Math.floor(r.sun / 30) === sunSign) &&
     (house == null || r.house === house) && (up == null || r.up === up));
 }
+
+/**
+ * El mes (hora local) como lo espera calendarHTML de moon.js: por día, la fase al mediodía, el signo en que termina y a qué
+ * hora entra la Luna en otro; más las cuatro fases principales. `null` si falta la tabla de ese mes.
+ */
+export function monthOf(sky, y, m, tz = "") {
+  const p2 = (n) => String(n).padStart(2, "0"), at = (d, h = 0) => jdOf(new Date(y, m - 1, d, h).getTime());
+  const stamp = (jd) => { const d = new Date(Math.round(msOf(jd) / 6e4) * 6e4); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const n = new Date(y, m, 0).getDate(), a = at(1), b = at(n + 1);
+  if (!sky.has(a) || !sky.has(b)) return null;
+  const moonLon = (j) => sky.at(j)?.moon ?? null;
+  const ing = crossings(moonLon, Array.from({ length: 12 }, (_, i) => i * 30), a, b).map((c) => ({ sign: c.goal / 30, s: stamp(c.jd) }));
+  const KIND = { 0: ["new", "Luna nueva"], 90: ["first", "Cuarto creciente"], 180: ["full", "Luna llena"], 270: ["last", "Cuarto menguante"] };
+  const days = Array.from({ length: n }, (_, i) => {
+    const d = i + 1, e = sky.elong(at(d, 12)), x = ing.find((c) => +c.s.slice(8, 10) === d);
+    return { day: d, sign: Math.floor(moonLon(at(d + 1) - 1 / 1440) / 30), ingress: x ? { sign: x.sign, time: x.s.slice(11) } : null, elong: e, illum: illum(e), name: phaseName(e) };
+  });
+  const phases = crossings((j) => sky.elong(j), [0, 90, 180, 270], a, b).map((c) => {
+    const l = moonLon(c.jd), s = stamp(c.jd);
+    return { kind: KIND[c.goal][0], name: KIND[c.goal][1], day: +s.slice(8, 10), local: s, sign: Math.floor(l / 30), deg: Math.floor(l % 30), min: Math.floor((l % 1) * 60), jd: c.jd };
+  });
+  return { year: y, month: m, tz, days, phases, first_weekday: (new Date(y, m - 1, 1).getDay() + 6) % 7 };
+}
