@@ -34,11 +34,16 @@
 .sl-w[data-drag], .sl-w[data-drag] * { cursor: grabbing; }
 .sl-mi .mo-dark { fill: var(--moon-dark); } .sl-mi .mo-lit { fill: var(--moon-lit); } .sl-mi .mo-ring { fill: none; stroke: var(--line-strong); stroke-width: 2; }
 
-.sl-state { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px 16px; align-items: center; }
-.sl-moon { width: 84px; height: 84px; }
-.sl-state h3 { margin: 0 0 2px; font-size: calc(20px * var(--fs)); }
+.sl-state { display: grid; gap: 14px; }
+.sl-now { display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1.25fr); gap: 4px 14px; align-items: center; padding: 14px 18px; }
+.sl-moon { width: 52px; height: 52px; }
+.sl-now strong { display: flex; align-items: center; gap: 7px; font-size: calc(16px * var(--fs)); line-height: 1.25; }
+.sl-now small { display: block; margin-top: 2px; font-size: calc(13px * var(--fs)); line-height: 1.35; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sl-now .a-ic.hard { color: var(--hard); } .sl-now .a-ic.soft { color: var(--soft); }
+#slTrack { grid-column: 1 / -1; display: block; width: 100%; margin-top: 4px; }
+#slTrack .t0 { stroke: var(--line-strong); stroke-width: 2; } #slTrack .t1 { stroke: var(--ink-2); stroke-width: 4; }
+#slTrack .t2 { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
 .sl-state p { margin: 0; font-size: calc(14px * var(--fs)); line-height: 1.45; color: var(--ink-2); }
-#slAsp { color: var(--ink); }
 #slPos { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
 #slPos div { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #slPos dt .pb { display: block; width: 28px; height: 28px; }
@@ -97,8 +102,10 @@
 /* iPad vertical: la rueda arriba y, debajo, el momento y los controles lado a lado; todo en una pantalla */
 @media (max-width: 900px) {
   .sl-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .sl-w { max-width: min(100%, max(330px, calc(100dvh - 600px))); margin-top: 0; }
-  .sl-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
+  .sl-w { max-width: min(100%, max(330px, calc(100dvh - 660px))); margin-top: 0; }
+  .sl-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 12px; }
+  .sl-now { grid-column: 1 / -1; }
+  .sl-tip { display: none; }
   #solLuna .head { margin-bottom: 10px; }
   #solLuna .head p { display: none; }
   #slHits { max-height: 230px; }
@@ -106,9 +113,12 @@
 /* celular: los controles pegados a la rueda, y el detalle del momento después */
 @media (max-width: 640px) {
   .sl-side { grid-template-columns: minmax(0, 1fr); }
+  .sl-now { order: -2; padding: 10px 14px; }
+  .sl-lbl, .sl-tip { display: none; }
   .sl-panel { order: -1; }
-  .sl-w { max-width: 100%; }
-  .sl-tip { display: none; }
+  .sl-w { max-width: min(100%, max(290px, calc(100dvh - 530px))); }
+  .sl-now { grid-template-columns: 42px minmax(0, 1fr) minmax(0, 1.3fr); column-gap: 10px; } .sl-moon { width: 42px; height: 42px; }
+  .sl-now strong { font-size: calc(14.5px * var(--fs)); } .sl-now small { font-size: calc(12.5px * var(--fs)); min-height: 2.7em; }
 }
 /* buscando en el iPad: el panel usa todo el lugar, para que los resultados queden al lado (o debajo) de la rueda */
 @media (min-width: 641px) { .sl-side[data-tab="find"] .sl-state { display: none; } }
@@ -120,6 +130,7 @@
 @media (min-width: 901px) { #slHits { max-height: max(180px, calc(100dvh - 480px)); } }
 /* iPad horizontal y notebooks bajas: los controles arriba y el título chico, para que entre todo sin bajar */
 @media (min-width: 901px) and (max-height: 900px) {
+  .sl-now { order: -2; }
   .sl-panel { order: -1; }
   #solLuna .head { margin: -14px 0 8px; }
   #solLuna .head h2 { font-size: 28px; }

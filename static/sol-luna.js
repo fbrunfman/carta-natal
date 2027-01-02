@@ -1,9 +1,9 @@
 // «Sol y Luna»: la rueda de los dos para explorar. Se mueve todo (arrastrando o con los controles), se avanza de a horas, días,
 // fases o vueltas de la Luna y se buscan momentos del ciclo. Las cuentas están en sol-luna-calc.js.
-import { SIGNS, ELEMENT, signHTML, fmtPos, fmtOrb, discWheel, badge } from "./astro-data.js";
+import { ASPECT, SIGNS, ELEMENT, signHTML, fmtPos, fmtOrb, discWheel, badge } from "./astro-data.js";
 import { SIGN_SVG, glyphAt } from "./glyphs.js";
 import { moonIcon, moonShade } from "./moon.js";
-import { Sky, CYCLE, SYNODIC, TROPICAL, jdOf, msOf, aspectOf, phaseName, illum, nextReturn, crossings, angles, cuspsAt, houseOf, altitude, dayArc, search } from "./sol-luna-calc.js";
+import { Sky, CYCLE, SYNODIC, TROPICAL, jdOf, msOf, aspectOf, phaseName, illum, nextReturn, crossings, angles, cuspsAt, houseOf, altitude, dayArc, search, exactNear, around } from "./sol-luna-calc.js";
 import { norm, angDiff, clamp } from "./cielo3d-geo.js";
 
 const MON = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"], WD = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -68,11 +68,16 @@ export function createSolLuna(el, api) {
           <p class="sl-tip">Arrastrá el Sol para cambiar la hora, la Luna para pasar los días y el zodíaco para recorrer el año.</p>
         </div>
         <div class="sl-side">
-          <section class="hbox sl-state" aria-label="Este momento">
+          <section class="hbox sl-now" aria-label="Momento del ciclo y aspecto">
             <div class="sl-moon" id="slMoon"></div>
-            <div><h3 id="slPhase"></h3><p id="slAsp"></p><p id="slVis"></p></div>
+            <div class="sl-n1"><strong id="slPhase"></strong><small id="slAge"></small></div>
+            <div class="sl-n2"><strong id="slAsp"></strong><small id="slWhenX"></small></div>
+            <svg id="slTrack" viewBox="0 0 424 28" aria-hidden="true"></svg>
+          </section>
+          <section class="hbox sl-state" aria-label="Este momento">
             <dl id="slPos"></dl>
             <div class="sl-bars" id="slBars"></div>
+            <p id="slVis"></p>
           </section>
           <section class="hbox sl-panel" aria-label="Controles">
             <div class="seg sl-seg sl-tabs" id="slTabs" role="group" aria-label="Qué controles ver"><button type="button" data-t="go">Avanzar</button><button type="button" data-t="move">Mover</button><button type="button" data-t="find">Buscar</button></div>
@@ -255,7 +260,22 @@ export function createSolLuna(el, api) {
     const x = X(jd()).toFixed(1); $("#slCur").setAttribute("x1", x); $("#slCur").setAttribute("x2", x);
   }
 
-  let dayKey = "", barHTML = null;
+  /** «hoy 17:34», «mañana 09:10», «ayer 22:05» o la fecha, respecto del momento que se está viendo. */
+  function rel(t) { const d = Math.round((midnight(t) - midnight()) / 864e5); return `${d === 0 ? "hoy" : d === 1 ? "mañana" : d === -1 ? "ayer" : fecha(t, false)} ${hora(t)}`; }
+  /** La franja de al lado de la rueda: en qué punto del ciclo está la Luna y qué aspecto se forma o se deshace. */
+  function now(e, asp, j) {
+    const born = exactNear(sky, 0, j - e / 12.19), next = around(e)[1];
+    $("#slPhase").textContent = phaseName(e);
+    $("#slAge").textContent = `${born == null ? "" : `Día ${Math.floor(Math.max(0, j - born)) + 1} del ciclo · `}${Math.round(illum(e) * 100)}\u00a0% iluminada`;
+    const a = asp || next, x = exactNear(sky, a.e, j + (asp ? -angDiff(e, a.e) : norm(a.e - e)) / 12.19), t = x == null ? null : msOf(x), off = x == null ? 0 : x - j;
+    $("#slAsp").innerHTML = asp ? `<span class="a-ic ${a.cls}">${ASPECT[a.type].icon}</span>${a.name}` : "Entre dos aspectos";
+    $("#slWhenX").textContent = asp ? (Math.abs(off) < 1 / 1440 ? "Exacto ahora" : `${off > 0 ? "Se forma" : "Se separa"} · orbe ${fmtOrb(asp.orb)} · ${t == null ? "" : `${off > 0 ? "exacto" : "fue exacto"} ${rel(t)}`}`)
+      : `Sigue ${next.name.toLowerCase()}${t == null ? "" : `, ${rel(t)}`}`;
+    const X = (v) => (12 + v / 0.9).toFixed(1), marks = [...CYCLE, { e: 360, cls: "conj" }];
+    $("#slTrack").innerHTML = `<line class="t0" x1="12" x2="412" y1="15" y2="15"/><line class="t1" x1="12" x2="${X(e)}" y1="15" y2="15"/>` +
+      marks.map((m) => `<circle class="sl-dot ${m.cls}" cx="${X(m.e)}" cy="15" r="${asp && (m.e === asp.e || (m.e === 360 && asp.e === 0 && e > 180)) ? 9 : 5}"/>`).join("") + `<circle class="t2" cx="${X(e)}" cy="15" r="7"/>`;
+  }
+
   function draw() {
     const j = jd(), q = sky.at(j);
     if (!q) return;
@@ -264,10 +284,9 @@ export function createSolLuna(el, api) {
     $("#slW").innerHTML = wheel(q, e, an, cusps, asp);
     $("#slDate").textContent = fecha(ms); $("#slHour").textContent = hora(ms);
     $("#slMoon").innerHTML = moonIcon(e, south());
-    $("#slPhase").textContent = phaseName(e);
-    $("#slAsp").textContent = asp ? `${asp.name}, orbe ${fmtOrb(asp.orb)}` : `A ${Math.floor(e)}° del Sol, sin aspecto mayor`;
+    now(e, asp, j);
     const up = altitude(sky, "moon", j, lat, lon) >= 0, day = altitude(sky, "sun", j, lat, lon) >= 0;
-    $("#slVis").textContent = `${Math.round(illum(e) * 100)} % iluminada · ${!up ? "bajo el horizonte" : Math.min(e, 360 - e) < 12 ? "arriba, pero no se ve" : day ? "arriba, de día" : "visible en la noche"}`;
+    $("#slVis").textContent = `La Luna está ${!up ? "bajo el horizonte" : Math.min(e, 360 - e) < 12 ? "arriba, pero no se ve" : day ? "arriba, de día" : "visible en la noche"}`;
     const row = (id, l) => `<div><dt>${badge(id)}</dt><dd><span class="g">${signHTML(Math.floor(l / 30))}</span>${SIGNS[Math.floor(l / 30)]} ${fmtPos(l)}<small>Casa ${houseOf(l, cusps)}</small></dd></div>`;
     $("#slPos").innerHTML = row("sun", q.sun) + row("moon", q.moon);
     $("#slBars").innerHTML = bars(jdOf(midnight()));

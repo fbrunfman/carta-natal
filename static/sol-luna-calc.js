@@ -7,14 +7,14 @@ export const msOf = (jd) => (jd - 2440587.5) * 864e5;
 
 // Los ocho momentos del ciclo: elongación, nombre, cómo se pinta y orbe (el de la tabla de la app para Sol y Luna)
 export const CYCLE = [
-  { e: 0, name: "Conjunción", phase: "Luna nueva", cls: "conj", orb: 10 },
-  { e: 60, name: "Sextil creciente", phase: "", cls: "soft", orb: 6 },
-  { e: 90, name: "Cuadratura creciente", phase: "Cuarto creciente", cls: "hard", orb: 10 },
-  { e: 120, name: "Trígono creciente", phase: "", cls: "soft", orb: 8 },
-  { e: 180, name: "Oposición", phase: "Luna llena", cls: "hard", orb: 10 },
-  { e: 240, name: "Trígono menguante", phase: "", cls: "soft", orb: 8 },
-  { e: 270, name: "Cuadratura menguante", phase: "Cuarto menguante", cls: "hard", orb: 10 },
-  { e: 300, name: "Sextil menguante", phase: "", cls: "soft", orb: 6 },
+  { e: 0, name: "Conjunción", phase: "Luna nueva", cls: "conj", orb: 10, type: "conjunction" },
+  { e: 60, name: "Sextil creciente", phase: "", cls: "soft", orb: 6, type: "sextile" },
+  { e: 90, name: "Cuadratura creciente", phase: "Cuarto creciente", cls: "hard", orb: 10, type: "square" },
+  { e: 120, name: "Trígono creciente", phase: "", cls: "soft", orb: 8, type: "trine" },
+  { e: 180, name: "Oposición", phase: "Luna llena", cls: "hard", orb: 10, type: "opposition" },
+  { e: 240, name: "Trígono menguante", phase: "", cls: "soft", orb: 8, type: "trine" },
+  { e: 270, name: "Cuadratura menguante", phase: "Cuarto menguante", cls: "hard", orb: 10, type: "square" },
+  { e: 300, name: "Sextil menguante", phase: "", cls: "soft", orb: 6, type: "sextile" },
 ];
 export const SYNODIC = 29.530589, TROPICAL = 27.321582;
 
@@ -74,6 +74,15 @@ export function nextReturn(f, goal, jd, dir, period) {
   const r = dir > 0 ? crossings(f, [goal], jd + period * 0.5, jd + period * 1.5) : crossings(f, [goal], jd - period * 1.5, jd - period * 0.5);
   return r.length ? (dir > 0 ? r[0] : r[r.length - 1]).jd : null;
 }
+
+/** El instante más cercano a `t0` en que la elongación vale `goal` (la Luna gana unos 12,19° por día), o null si falta la tabla. */
+export function exactNear(sky, goal, t0) {
+  let t = t0;
+  for (let i = 0; i < 12; i++) { const e = sky.elong(t); if (e == null) return null; const d = angDiff(e, goal); t -= d / 12.19; if (Math.abs(d) < 1e-6) break; }
+  return t;
+}
+/** Los aspectos del ciclo que rodean a una elongación: el último que pasó y el que viene. */
+export function around(e) { let i = CYCLE.length - 1; while (CYCLE[i].e > e) i--; return [CYCLE[i], CYCLE[(i + 1) % CYCLE.length]]; }
 
 // ---------- el lugar: horizonte, ángulos y casas ----------
 /** Hora sidérea local en grados (longitud al este positiva). */
