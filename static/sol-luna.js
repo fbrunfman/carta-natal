@@ -77,7 +77,6 @@ export function createSolLuna(el, api) {
           </section>
           <section class="hbox sl-state" aria-label="Este momento">
             <dl id="slPos"></dl>
-            <div class="sl-skyh"><span>En el cielo</span><div class="seg" id="slSkyV" role="group" aria-label="Cómo ver las horas sobre el horizonte"><button type="button" data-s="bars">Barras</button><button type="button" data-s="curve">Curva</button></div></div>
             <div class="sl-bars" id="slBars"></div>
             <p id="slVis"></p>
           </section>
@@ -123,8 +122,6 @@ export function createSolLuna(el, api) {
       </section>`;
     $("#slTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) tab(b.dataset.t); };
     tab("go");
-    $("#slSkyV").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; skyView = b.dataset.s; try { localStorage.setItem("carta:slsky", skyView); } catch { /* sin almacenamiento */ } paintSkyView(); draw(); };
-    paintSkyView();
     $("#slSp").value = speed;
     $("#slNow").onclick = () => go(Date.now());
     $("#slFreeze").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) setFreeze(b.dataset.f); };
@@ -252,9 +249,6 @@ export function createSolLuna(el, api) {
     return s + `<g class="sl-grab" data-g="sun">${discWheel("sun", sp[0], sp[1], 50)}</g><g class="sl-grab" data-g="moon">${moonAt(e, P(q.moon, RM), 52)}</g>`;
   }
 
-  let skyView = "bars";                       // horas sobre el horizonte: "bars" (barras) o "curve" (con la altura)
-  try { if (localStorage.getItem("carta:slsky") === "curve") skyView = "curve"; } catch { /* sin almacenamiento */ }
-  const paintSkyView = () => el.querySelectorAll("#slSkyV button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === skyView));
   const dur = (h) => { const m = Math.round(h * 60); return m % 60 ? `${Math.floor(m / 60)} h ${pad(m % 60)} min` : `${m / 60} h`; };
   const sum = (a) => a.reduce((t, [p, q]) => t + q - p, 0);
   /** La parte de los tramos `a` que cae dentro de los tramos `b`. */
@@ -264,22 +258,27 @@ export function createSolLuna(el, api) {
     const S = dayArc(sky, "sun", j0, lat, lon), M = dayArc(sky, "moon", j0, lat, lon), N = nights(S.spans), dark = both(M.spans, N), light = both(M.spans, S.spans);
     return { S, M, N, dark, light, now: (ms - midnight()) / 36e5 };
   }
-  const t2 = (r) => (r.spans.length === 0 ? "no sale" : r.rise == null && r.set == null ? "no se pone" : `${r.rise == null ? "" : "sale " + hhmm(r.rise)}${r.rise != null && r.set != null ? " · " : ""}${r.set == null ? "" : "se pone " + hhmm(r.set)}`);
-  const split2 = (d) => `<p class="sl-vis2"><span><i class="k-dark"></i>De noche <b>${dur(sum(d.dark))}</b></span><span><i class="k-light"></i>De día <b>${dur(sum(d.light))}</b></span></p>`;
+  const times = (r) => (r.spans.length === 0 ? "no sale" : r.rise == null && r.set == null ? "no se pone" : r.rise == null ? `hasta ${hhmm(r.set)}` : r.set == null ? `desde ${hhmm(r.rise)}` : `${hhmm(r.rise)} a ${hhmm(r.set)}`);
+  /**
+   * El día en el cielo: arriba del horizonte, la altura de cada uno; abajo, las horas que está (la barra es la sombra de su
+   * curva). La Luna separa lo que pasa de noche (Sol bajo el horizonte) y de día.
+   */
   function bars(j0) {
-    const d = dayData(j0);
-    if (skyView === "bars") {
-      const X = (h) => +(4 + h * 13).toFixed(1), R = (a, y, c, h = 20) => a.map(([p, q]) => `<rect class="${c}" x="${X(p)}" y="${y}" width="${(13 * (q - p)).toFixed(1)}" height="${h}"/>`).join("");
-      const row = (n, r, y, body) => `<text class="nm" x="4" y="${y}">${n} <tspan class="b">${dur(sum(r.spans))}</tspan></text><text class="tm" x="316" y="${y}">${t2(r)}</text><rect class="sl-b0" x="4" y="${y + 7}" width="312" height="20"/>${body}`;
-      let g = ""; for (let h = 0; h <= 24; h++) g += `<line class="${h % 3 ? "hm" : "hM"}" x1="${X(h)}" x2="${X(h)}" y1="${h % 3 ? 88 : 86}" y2="${h % 3 ? 92 : 94}"/>` + (h % 3 ? "" : `<path class="hg" d="M${X(h)} 20v20M${X(h)} 64v20"/><text class="h" x="${X(h)}" y="107" style="text-anchor:${h === 0 ? "start" : h === 24 ? "end" : "middle"}">${h}</text>`);
-      return `<svg viewBox="0 0 320 112" role="img" aria-label="Horas sobre el horizonte">${row("Sol", d.S, 13, R(d.S.spans, 20, "sl-b b-sun"))}${row("Luna", d.M, 57, R(d.dark, 64, "sl-b b-dark") + R(d.light, 64, "sl-b b-light"))}${g}<path class="sl-nowl" d="M${X(d.now)} 18v24M${X(d.now)} 62v26"/></svg>${split2(d)}`;
-    }
-    const X = (h) => +(4 + h * 13).toFixed(1), Y = (a) => +(118 - a * 1.12).toFixed(1), W = 150, LOW = -27;       // más abajo de −27° no se dibuja
-    const line = (who) => { let pen = false; return Array.from({ length: 145 }, (_, i) => { const a = altitude(sky, who, j0 + i / 144, lat, lon); if (a < LOW) { pen = false; return ""; } const c = pen ? "L" : "M"; pen = true; return `${c}${X(i / 6)} ${Y(a)}`; }).join(""); };
-    const area = (who, sp) => sp.map(([p, q]) => { const n = 40; return `M${X(p)} 118` + Array.from({ length: n + 1 }, (_, i) => { const h = p + (q - p) * i / n; return `L${X(h)} ${Y(Math.max(0, altitude(sky, who, j0 + h / 24, lat, lon)))}`; }).join("") + `L${X(q)} 118Z`; }).join("");
-    let g = ""; for (let h = 0; h <= 24; h++) g += `<line class="${h % 3 ? "hm" : "hM"}" x1="${X(h)}" x2="${X(h)}" y1="${W}" y2="${h % 3 ? W + 4 : W + 7}"/>` + (h % 3 ? "" : `<text class="h" x="${X(h)}" y="${W + 20}" style="text-anchor:${h === 0 ? "start" : h === 24 ? "end" : "middle"}">${h}</text>`);
-    const dot = (w, c) => { const a = altitude(sky, w, j0 + d.now / 24, lat, lon); return a < LOW ? "" : `<circle class="pt ${c}" cx="${X(d.now)}" cy="${Y(a)}" r="5.5"/>`; };
-    return `<p class="sl-big">Luna arriba <b>${dur(sum(d.M.spans))}</b><small>${t2(d.M)}</small></p><svg viewBox="0 0 320 174" role="img" aria-label="Altura del Sol y la Luna en el día">${d.N.map(([p, q]) => `<rect class="nt" x="${X(p)}" y="10" width="${(13 * (q - p)).toFixed(1)}" height="${W - 10}"/>`).join("")}<path class="ar-s" d="${area("sun", d.S.spans)}"/><path class="ar-l" d="${area("moon", d.light)}"/><path class="ar-d" d="${area("moon", d.dark)}"/><path class="ln s" d="${line("sun")}"/><path class="ln m" d="${line("moon")}"/><line class="hz" x1="4" x2="316" y1="118" y2="118"/><text class="hl" x="8" y="114">Horizonte</text>${g}<line class="sl-nowl" x1="${X(d.now)}" x2="${X(d.now)}" y1="10" y2="${W}"/>${dot("sun", "s")}${dot("moon", "m")}</svg>${split2(d)}<p class="sl-sm">Sol: ${dur(sum(d.S.spans))} · ${t2(d.S)}</p>`;
+    const d = dayData(j0), W = 13, H0 = 122, X = (h) => +(4 + h * W).toFixed(1), Y = (a) => +(H0 - Math.max(0, a) * 1.24).toFixed(1);
+    const at = (who, h) => altitude(sky, who, j0 + h / 24, lat, lon);
+    const pts = (who, p, q) => { const n = Math.max(2, Math.ceil((q - p) * 5)); return Array.from({ length: n + 1 }, (_, i) => { const h = p + ((q - p) * i) / n; return `${X(h)} ${Y(at(who, h))}`; }).join("L"); };
+    const area = (who, sp, c) => sp.map(([p, q]) => `<path class="${c}" d="M${X(p)} ${H0}L${pts(who, p, q)}L${X(q)} ${H0}Z"/>`).join("");
+    const line = (who, sp, c) => sp.map(([p, q]) => `<path class="ln ${c}" d="M${pts(who, p, q)}"/>`).join("");
+    // la barra, con las horas escritas si entran
+    const bar = (sp, y, c) => sp.map(([p, q]) => { const t = dur(q - p).replace(" min", ""), w = (q - p) * W; return `<rect class="sl-b ${c}" x="${X(p)}" y="${y}" width="${w.toFixed(1)}" height="18"/>` + (w > t.length * 6.4 + 6 ? `<text class="in ${c}" x="${(X(p) + w / 2).toFixed(1)}" y="${y + 13}">${t}</text>` : ""); }).join("");
+    const drop = (sp, y, c) => sp.flatMap(([p, q]) => [p, q]).filter((h) => h > 0 && h < 24).map((h) => `<line class="dr ${c}" x1="${X(h)}" x2="${X(h)}" y1="${H0}" y2="${y}"/>`).join("");
+    let g = "";
+    for (let h = 0; h <= 24; h++) g += `<line class="${h % 3 ? "hm" : "hM"}" x1="${X(h)}" x2="${X(h)}" y1="176" y2="${h % 3 ? 180 : 183}"/>` + (h % 3 ? "" : `<text class="h" x="${X(h)}" y="196" style="text-anchor:${h === 0 ? "start" : h === 24 ? "end" : "middle"}">${h}</text>`);
+    const dot = (who, c) => { const a = at(who, d.now); return a < 0 ? "" : `<circle class="pt ${c}" cx="${X(d.now)}" cy="${Y(a)}" r="5.5"/>`; };
+    const row = (n, r) => `<div><dt>${n}</dt><dd><b>${dur(sum(r.spans))}</b><span>${times(r)}</span></dd></div>`, key = (c, n, sp) => `<span><i class="${c}"></i>${n} <b>${dur(sum(sp))}</b></span>`;
+    return `<dl class="sl-hrs">${row("Luna", d.M)}${row("Sol", d.S)}</dl>
+      <svg viewBox="0 0 320 200" role="img" aria-label="Altura del Sol y la Luna en el día y, debajo, las horas que están sobre el horizonte">${d.N.map(([p, q]) => `<rect class="nt" x="${X(p)}" y="6" width="${(W * (q - p)).toFixed(1)}" height="170"/>`).join("")}${area("sun", d.S.spans, "ar-s")}${area("moon", d.light, "ar-l")}${area("moon", d.dark, "ar-d")}${line("sun", d.S.spans, "s")}${line("moon", d.M.spans, "m")}<line class="hz" x1="4" x2="316" y1="${H0}" y2="${H0}"/>${drop(d.S.spans, 131, "s")}${drop(d.M.spans, 153, "m")}${bar(d.S.spans, 131, "b-sun")}${bar(d.dark, 153, "b-dark")}${bar(d.light, 153, "b-light")}${g}<path class="sl-nowl" d="M${X(d.now)} 6V129M${X(d.now)} 149.5v3M${X(d.now)} 171.5v8"/>${dot("sun", "s")}${dot("moon", "m")}</svg>
+      <p class="sl-vis2">${key("k-dark", "De noche", d.dark)}${key("k-light", "De día", d.light)}</p>`;
   }
 
   // ---------- el calendario: el mes (para ubicar un día) o el año (para ver el ritmo) ----------

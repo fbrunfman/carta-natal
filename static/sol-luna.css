@@ -157,7 +157,14 @@
 .sl-bars text.h { text-anchor: unset; font-size: 11px; }
 .sl-b.b-dark { fill: #A9B2F0; } .sl-b.b-light { fill: #6A7196; }
 .sl-state .sl-vis2 { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 0; } .sl-vis2 b { color: var(--ink); font-weight: 600; } .sl-vis2 i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 3px; } .k-dark { background: #A9B2F0; } .k-light { background: #6A7196; }
-.sl-state .sl-big { margin: 0 0 6px; color: var(--ink); } .sl-big b { margin-left: 4px; font-size: calc(18px * var(--fs)); } .sl-big small { display: block; color: var(--ink-2); font-size: calc(13px * var(--fs)); } .sl-state .sl-sm { margin-top: 4px; }
 .sl-bars .nt { fill: var(--ink); opacity: .07; } .ar-s { fill: #E0A12E; opacity: .22; } .ar-d { fill: #A9B2F0; opacity: .75; } .ar-l { fill: #6A7196; opacity: .6; } .ln { fill: none; stroke-width: 1.8; } .ln.s { stroke: #E0A12E; } .ln.m { stroke: #8F98DC; } .hz { stroke: var(--ink-2); stroke-width: 1.2; } .sl-bars text.hl { font-size: 10px; } .pt { stroke: var(--surface); stroke-width: 1.5; } .pt.s { fill: #E0A12E; } .pt.m { fill: #D9DCF7; }
-.sl-skyh { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: calc(14px * var(--fs)); color: var(--ink-2); }
-.sl-skyh .seg { margin: 0; } .sl-skyh .seg button { min-height: 36px; padding: 4px 12px; }
+/* el día en el cielo: las alturas y, debajo, las horas */
+.sl-hrs { display: grid; gap: 2px; margin: 0 0 8px; }
+.sl-hrs div { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: baseline; }
+.sl-hrs dt { color: var(--ink-2); font-size: calc(14px * var(--fs)); }
+.sl-hrs dd { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; margin: 0; }
+.sl-hrs b { font-size: calc(17px * var(--fs)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sl-hrs span { font-size: calc(13px * var(--fs)); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sl-bars text.in { font-size: 11.5px; font-weight: 600; text-anchor: middle; }
+.sl-bars text.in.b-sun { fill: #2E1F02; } .sl-bars text.in.b-dark { fill: #1B2050; } .sl-bars text.in.b-light { fill: #fff; }
+.dr { stroke-width: 1.3; stroke-dasharray: 2 2; } .dr.s { stroke: #E0A12E; } .dr.m { stroke: #8F98DC; }
