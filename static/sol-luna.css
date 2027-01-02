@@ -55,7 +55,7 @@
 .sl-bars text { font: 12px var(--sans); fill: var(--ink-2); }
 .sl-bars text.h { font-size: 10.5px; text-anchor: middle; }
 .sl-b0 { fill: var(--line); opacity: .7; } .sl-b.b-sun { fill: #E0A12E; } .sl-b.b-moon { fill: #7B83B8; }
-.sl-nowl { stroke: var(--ink); stroke-width: 1.6; }
+.sl-nowl { fill: none; stroke: var(--ink); stroke-width: 1.6; }
 
 .sl-seg { display: flex; margin: 0; }
 .sl-seg button { flex: 1; min-height: 40px; padding: 5px 4px; font-weight: 500; }
@@ -151,3 +151,13 @@
 #slMonth td.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--focus); }
 @media (max-width: 640px) { .sl-year { padding: 16px 10px; } .sl-calbar .mstep strong { min-width: 9em; } }
 @media (min-width: 641px) and (max-width: 1180px) { #slMonth .mcal td.mday { height: 104px; } #slMonth .md-ic { width: 36px; height: 36px; margin-top: 18px; } }
+/* horas sobre el horizonte */
+.sl-bars text.nm { font-size: 12px; fill: var(--ink-2); } .sl-bars .b, .sl-bars text.c2 { font-weight: 600; fill: var(--ink); } .sl-bars text.tm { font-size: 11px; text-anchor: end; }
+.sl-bars .hm, .sl-bars .hM { stroke: var(--ink-2); stroke-width: 1; } .sl-bars .hm { opacity: .5; } .sl-bars .hg { stroke: var(--surface); stroke-width: 1; }
+.sl-bars text.h { text-anchor: unset; font-size: 11px; }
+.sl-b.b-dark { fill: #A9B2F0; } .sl-b.b-light { fill: #6A7196; }
+.sl-state .sl-vis2 { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 0; } .sl-vis2 b { color: var(--ink); font-weight: 600; } .sl-vis2 i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 3px; } .k-dark { background: #A9B2F0; } .k-light { background: #6A7196; }
+.sl-state .sl-big { margin: 0 0 6px; color: var(--ink); } .sl-big b { margin-left: 4px; font-size: calc(18px * var(--fs)); } .sl-big small { display: block; color: var(--ink-2); font-size: calc(13px * var(--fs)); } .sl-state .sl-sm { margin-top: 4px; }
+.sl-bars .nt { fill: var(--ink); opacity: .07; } .ar-s { fill: #E0A12E; opacity: .22; } .ar-d { fill: #A9B2F0; opacity: .75; } .ar-l { fill: #6A7196; opacity: .6; } .ln { fill: none; stroke-width: 1.8; } .ln.s { stroke: #E0A12E; } .ln.m { stroke: #8F98DC; } .hz { stroke: var(--ink-2); stroke-width: 1.2; } .sl-bars text.hl { font-size: 10px; } .pt { stroke: var(--surface); stroke-width: 1.5; } .pt.s { fill: #E0A12E; } .pt.m { fill: #D9DCF7; }
+.sl-skyh { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: calc(14px * var(--fs)); color: var(--ink-2); }
+.sl-skyh .seg { margin: 0; } .sl-skyh .seg button { min-height: 36px; padding: 4px 12px; }
