@@ -168,3 +168,7 @@
 .sl-bars text.in { font-size: 11.5px; font-weight: 600; text-anchor: middle; }
 .sl-bars text.in.b-sun { fill: #2E1F02; } .sl-bars text.in.b-dark { fill: #1B2050; } .sl-bars text.in.b-light { fill: #fff; }
 .dr { stroke-width: 1.3; stroke-dasharray: 2 2; } .dr.s { stroke: #E0A12E; } .dr.m { stroke: #8F98DC; }
+/* la línea del ciclo se arrastra: más alto para el dedo de lo que se ve */
+#slTrack { box-sizing: content-box; padding: 9px 0; margin: -4px 0 -8px; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#slTrack .t2 { cursor: grab; } #slTrack[data-drag], #slTrack[data-drag] * { cursor: grabbing; }
+#slTrack:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }

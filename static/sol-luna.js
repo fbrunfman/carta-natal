@@ -73,7 +73,7 @@ export function createSolLuna(el, api) {
             <div class="sl-moon" id="slMoon"></div>
             <div class="sl-n1"><strong id="slPhase"></strong><small id="slAge"></small></div>
             <div class="sl-n2"><strong id="slAsp"></strong><small id="slWhenX"></small></div>
-            <svg id="slTrack" viewBox="0 0 424 28" aria-hidden="true"></svg>
+            <svg id="slTrack" viewBox="0 0 424 28" role="slider" tabindex="0" aria-label="Momento del ciclo lunar" aria-valuemin="0" aria-valuemax="360"></svg>
           </section>
           <section class="hbox sl-state" aria-label="Este momento">
             <dl id="slPos"></dl>
@@ -149,6 +149,7 @@ export function createSolLuna(el, api) {
     };
     $("#slMonth").onclick = pick; $("#slMonth").onkeydown = pick;
     drag();
+    dragTrack();
     paintFreeze();
   }
 
@@ -347,7 +348,8 @@ export function createSolLuna(el, api) {
       : `Sigue ${next.name.toLowerCase()}${t == null ? "" : `, ${rel(t)}`}`;
     const X = (v) => (12 + v / 0.9).toFixed(1), marks = [...CYCLE, { e: 360, cls: "conj" }];
     $("#slTrack").innerHTML = `<line class="t0" x1="12" x2="412" y1="15" y2="15"/><line class="t1" x1="12" x2="${X(e)}" y1="15" y2="15"/>` +
-      marks.map((m) => `<circle class="sl-dot ${m.cls}" cx="${X(m.e)}" cy="15" r="${asp && (m.e === asp.e || (m.e === 360 && asp.e === 0 && e > 180)) ? 9 : 5}"/>`).join("") + `<circle class="t2" cx="${X(e)}" cy="15" r="7"/>`;
+      marks.map((m) => `<circle class="sl-dot ${m.cls}" cx="${X(m.e)}" cy="15" r="${asp && (m.e === asp.e || (m.e === 360 && asp.e === 0 && e > 180)) ? 9 : 5}"/>`).join("") + `<circle class="t2" cx="${X(e)}" cy="15" r="9"/>`;
+    $("#slTrack").setAttribute("aria-valuenow", Math.round(e)); $("#slTrack").setAttribute("aria-valuetext", `${phaseName(e)}, a ${Math.floor(e)}° del Sol, ${fecha(ms)}`);
   }
 
   function draw() {
@@ -391,6 +393,50 @@ export function createSolLuna(el, api) {
     });
     const end = () => { g = null; delete svg.dataset.drag; };
     svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+  }
+
+  /**
+   * La línea del ciclo: al arrastrar pasan los días del ciclo que se está viendo, siempre a la misma hora (si no, la rueda daría
+   * una vuelta entera por día). Al tocar un aspecto, o soltar cerca de uno, va al momento exacto.
+   */
+  function dragTrack() {
+    const svg = $("#slTrack");
+    let g = null;
+    const deg = (ev) => { const b = svg.getBoundingClientRect(); return clamp((((ev.clientX - b.left) / b.width) * 424 - 12) * 0.9, 0, 360); };
+    const move = (e) => {
+      const d0 = new Date(g.ms), n = Math.round(g.born + (g.next - g.born) * (e / 360) - g.jd);
+      const t = (k) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k, d0.getHours(), d0.getMinutes()).getTime();
+      let k = n;
+      while (jdOf(t(k)) < g.born) k++;
+      while (jdOf(t(k)) >= g.next) k--;
+      if (k !== g.k) { g.k = k; go(t(k)); }
+    };
+    svg.addEventListener("pointerdown", (ev) => {
+      if (!cur) return;
+      const j = jd(), born = exactNear(sky, 0, j - cur.e / 12.19), next = born == null ? null : exactNear(sky, 0, born + SYNODIC);
+      if (next == null) return;
+      stop(); g = { ms, jd: j, born, next, x: ev.clientX, e: deg(ev), moved: false, k: 0 };
+      svg.setPointerCapture(ev.pointerId); svg.dataset.drag = "";
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      if (!g || (!g.moved && Math.abs(ev.clientX - g.x) < 4)) return;
+      g.moved = true; g.e = deg(ev); move(g.e);
+    });
+    const end = (ev) => {
+      if (!g) return;
+      if (ev.type === "pointerup") {
+        const a = [...CYCLE.map((c) => c.e), 360].find((x) => Math.abs(x - g.e) <= 6);
+        if (a == null) move(g.e);
+        else { const t = a === 0 ? g.born : a === 360 ? g.next : exactNear(sky, a, g.born + a / 12.19); if (t != null) go(msOf(t) + 1000); }
+      }
+      g = null; delete svg.dataset.drag;
+    };
+    svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+    svg.addEventListener("keydown", (ev) => {
+      const n = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[ev.key];
+      if (!n) return;
+      ev.preventDefault(); const d = new Date(ms); go(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes()).getTime());
+    });
   }
 
   // ---------- buscar ----------
