@@ -337,6 +337,7 @@ export function createSolLuna(el, api) {
 
   /** «hoy 17:34», «mañana 09:10», «ayer 22:05» o la fecha, respecto del momento que se está viendo. */
   function rel(t) { const d = Math.round((midnight(t) - midnight()) / 864e5); return `${d === 0 ? "hoy" : d === 1 ? "mañana" : d === -1 ? "ayer" : fecha(t, false)} ${hora(t)}`; }
+  let hold = null;                            // el momento en que el círculo quedó en la punta derecha (fin de un ciclo = inicio del otro)
   /** La franja de al lado de la rueda: en qué punto del ciclo está la Luna y qué aspecto se forma o se deshace. */
   function now(e, asp, j) {
     const born = exactNear(sky, 0, j - e / 12.19), next = around(e)[1];
@@ -346,10 +347,12 @@ export function createSolLuna(el, api) {
     $("#slAsp").innerHTML = asp ? `<span class="a-ic ${a.cls}">${ASPECT[a.type].icon}</span>${a.name}` : "Entre dos aspectos";
     $("#slWhenX").textContent = asp ? (Math.abs(off) < 1 / 1440 ? "Exacto ahora" : `${off > 0 ? "Se forma" : "Se separa"} · orbe ${fmtOrb(asp.orb)} · ${t == null ? "" : `${off > 0 ? "exacto" : "fue exacto"} ${rel(t)}`}`)
       : `Sigue ${next.name.toLowerCase()}${t == null ? "" : `, ${rel(t)}`}`;
+    const full = hold === ms, pos = full ? 360 : e;
+    if (full) $("#slAge").textContent = "Termina un ciclo y empieza otro";
     const X = (v) => (12 + v / 0.9).toFixed(1), marks = [...CYCLE, { e: 360, cls: "conj" }];
-    $("#slTrack").innerHTML = `<line class="t0" x1="12" x2="412" y1="15" y2="15"/><line class="t1" x1="12" x2="${X(e)}" y1="15" y2="15"/>` +
-      marks.map((m) => `<circle class="sl-dot ${m.cls}" cx="${X(m.e)}" cy="15" r="${asp && (m.e === asp.e || (m.e === 360 && asp.e === 0 && e > 180)) ? 9 : 5}"/>`).join("") + `<circle class="t2" cx="${X(e)}" cy="15" r="9"/>`;
-    $("#slTrack").setAttribute("aria-valuenow", Math.round(e)); $("#slTrack").setAttribute("aria-valuetext", `${phaseName(e)}, a ${Math.floor(e)}° del Sol, ${fecha(ms)}`);
+    $("#slTrack").innerHTML = `<line class="t0" x1="12" x2="412" y1="15" y2="15"/><line class="t1" x1="12" x2="${X(pos)}" y1="15" y2="15"/>` +
+      marks.map((m) => `<circle class="sl-dot ${m.cls}" cx="${X(m.e)}" cy="15" r="${asp && (asp.e === 0 ? m.e === (full || e > 180 ? 360 : 0) : m.e === asp.e) ? 9 : 5}"/>`).join("") + `<circle class="t2" cx="${X(pos)}" cy="15" r="9"/>`;
+    $("#slTrack").setAttribute("aria-valuenow", Math.round(pos)); $("#slTrack").setAttribute("aria-valuetext", `${phaseName(e)}, a ${Math.floor(e)}° del Sol, ${fecha(ms)}`);
   }
 
   function draw() {
@@ -397,37 +400,60 @@ export function createSolLuna(el, api) {
 
   /**
    * La línea del ciclo: al arrastrar pasan los días del ciclo que se está viendo, siempre a la misma hora (si no, la rueda daría
-   * una vuelta entera por día). Al tocar un aspecto, o soltar cerca de uno, va al momento exacto.
+   * una vuelta entera por día). Al tocar un aspecto, o soltar cerca de uno, va al momento exacto. En la punta derecha el círculo
+   * se queda (`hold`), aunque ya sea el ciclo siguiente; si se mantiene el dedo más allá de una punta, los días siguen solos.
    */
   function dragTrack() {
-    const svg = $("#slTrack");
+    const svg = $("#slTrack"), OUT = 7;                       // grados más allá de la punta para que siga solo
     let g = null;
-    const deg = (ev) => { const b = svg.getBoundingClientRect(); return clamp((((ev.clientX - b.left) / b.width) * 424 - 12) * 0.9, 0, 360); };
+    const raw = (ev) => { const b = svg.getBoundingClientRect(); return (((ev.clientX - b.left) / b.width) * 424 - 12) * 0.9; };
+    const day = (k) => { const d = new Date(g.ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + k, d.getHours(), d.getMinutes()).getTime(); };
     const move = (e) => {
-      const d0 = new Date(g.ms), n = Math.round(g.born + (g.next - g.born) * (e / 360) - g.jd);
-      const t = (k) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k, d0.getHours(), d0.getMinutes()).getTime();
-      let k = n;
-      while (jdOf(t(k)) < g.born) k++;
-      while (jdOf(t(k)) >= g.next) k--;
-      if (k !== g.k) { g.k = k; go(t(k)); }
+      let k = Math.round(g.born + (g.next - g.born) * (clamp(e, 0, 360) / 360) - g.jd);
+      while (jdOf(day(k)) < g.born) k++;
+      while (jdOf(day(k)) >= g.next) k--;
+      if (k !== g.k) { g.k = k; go(day(k)); }
+    };
+    const still = () => { clearTimeout(g.timer); g.timer = 0; g.dir = 0; };
+    const run = async () => {
+      const my = g;
+      if (!my || !my.dir) return;
+      my.k += my.dir; my.ran = true;
+      const ok = await go(day(my.k));
+      if (g !== my || !my.dir) return;
+      const j = jdOf(ms);
+      if (ok && j >= my.next) { my.born = my.next; my.next = exactNear(sky, 0, my.born + SYNODIC); }
+      else if (ok && j < my.born) { my.next = my.born; my.born = exactNear(sky, 0, my.next - SYNODIC); }
+      if (!ok || my.born == null || my.next == null) { g = null; delete svg.dataset.drag; return; }       // se acabaron los años
+      my.timer = setTimeout(run, 110);
     };
     svg.addEventListener("pointerdown", (ev) => {
       if (!cur) return;
-      const j = jd(), born = exactNear(sky, 0, j - cur.e / 12.19), next = born == null ? null : exactNear(sky, 0, born + SYNODIC);
-      if (next == null) return;
-      stop(); g = { ms, jd: j, born, next, x: ev.clientX, e: deg(ev), moved: false, k: 0 };
+      const j = jd(), next = hold === ms ? exactNear(sky, 0, j) : null, born = next != null ? exactNear(sky, 0, next - SYNODIC) : exactNear(sky, 0, j - cur.e / 12.19), nx = next ?? (born == null ? null : exactNear(sky, 0, born + SYNODIC));
+      if (born == null || nx == null) return;
+      stop(); g = { ms, jd: j, born, next: nx, x: ev.clientX, e: raw(ev), moved: false, k: null, dir: 0, timer: 0, ran: false };
       svg.setPointerCapture(ev.pointerId); svg.dataset.drag = "";
     });
     svg.addEventListener("pointermove", (ev) => {
       if (!g || (!g.moved && Math.abs(ev.clientX - g.x) < 4)) return;
-      g.moved = true; g.e = deg(ev); move(g.e);
+      g.moved = true; g.e = raw(ev);
+      const dir = g.e > 360 + OUT ? 1 : g.e < -OUT ? -1 : 0;
+      if (dir && dir === g.dir) return;
+      still();
+      if (!dir) { g.ran = false; move(g.e); return; }
+      move(g.e); g.dir = dir; g.timer = setTimeout(run, 380);
     });
     const end = (ev) => {
       if (!g) return;
-      if (ev.type === "pointerup") {
-        const a = [...CYCLE.map((c) => c.e), 360].find((x) => Math.abs(x - g.e) <= 6);
-        if (a == null) move(g.e);
-        else { const t = a === 0 ? g.born : a === 360 ? g.next : exactNear(sky, a, g.born + a / 12.19); if (t != null) go(msOf(t) + 1000); }
+      const { ran, e, born, next } = g;
+      still();
+      if (ev.type === "pointerup" && !ran) {
+        const x = clamp(e, 0, 360), a = [...CYCLE.map((c) => c.e), 360].find((v) => Math.abs(v - x) <= 6);
+        if (a == null) move(x);
+        else {
+          const t = a === 0 ? born : a === 360 ? next : exactNear(sky, a, born + a / 12.19);
+          if (t != null) { const to = Math.round(msOf(t)) + 1000; if (a === 360) hold = to; go(to); }
+        }
       }
       g = null; delete svg.dataset.drag;
     };
