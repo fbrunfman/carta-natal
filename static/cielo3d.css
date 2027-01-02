@@ -26,6 +26,9 @@
 /* «Ver el giro de un día»: el botón, arriba; lo que se va viendo, abajo de la esfera */
 .s3-tcap { position: absolute; left: 0; right: 0; bottom: 8px; width: fit-content; max-width: min(100% - 130px, 44em); margin: 0 auto; text-align: center; font-size: calc(15px * var(--fs)); line-height: 1.35; text-shadow: 0 0 5px var(--bg), 0 0 5px var(--bg); }
 .s3-tcap:empty { display: none; }
+.sky3d .s3-pick { position: absolute; z-index: 2; pointer-events: auto; left: 0; top: 64px; display: inline-flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 14px 0 16px; border: 1px solid var(--accent); border-radius: 99px; background: var(--surface); color: var(--ink); font-size: calc(14px * var(--fs)); }
+.sky3d .s3-pick[hidden], .s3-moving .s3-pick { display: none; }
+.s3-pick b { font-weight: 600; } .s3-pick span { color: var(--ink-2); }
 .sky3d .s3-tgo { min-height: 38px; padding: 0 15px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--surface); font-size: calc(14px * var(--fs)); white-space: pre; pointer-events: auto; }
 .sky3d .s3-tgo:hover { background: var(--hover); }
 .sky3d .s3-tgo[aria-pressed="true"] { background: var(--accent-2); border-color: var(--accent-2); color: var(--accent-ink); }
@@ -124,6 +127,7 @@
   .s3-step { bottom: -170px; }
   .s3-view { margin-top: 44px; }
   .s3-top { top: -38px; }
+  .sky3d .s3-pick { top: 14px; min-height: 42px; }
   .sky3d .s3-follow { width: 42px; min-height: 42px; padding: 0; justify-content: center; }
   .sky3d .s3-tgo { min-height: 42px; } .s3-tcap { bottom: 2px; font-size: calc(13px * var(--fs)); max-width: calc(100% - 108px); }
   .s3-aim[aria-pressed="true"] { padding: 0 11px; } .s3-aim[aria-pressed="true"] b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

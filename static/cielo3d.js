@@ -108,7 +108,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     <div class="s3-main">
       <div class="s3-view"><div class="s3-top"><div class="s3-seg" role="group" aria-label="Vista"><button type="button" data-view="sphere">Esfera</button><button type="button" data-view="horizon">Horizonte</button></div>
         <div class="s3-seg s3-rose" role="group" aria-label="Hacia dónde mirar" hidden>${DIRS.map(([c, a, n]) => `<button type="button" data-az="${a}" aria-label="Mirar al ${n}" title="Mirar al ${n}">${c}</button>`).join("")}</div>
-        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button><button type="button" class="s3-tgo s3-spin" title="El aro de signos da una vuelta entera y deja su rastro" hidden></button></div><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib s3-cambtn" aria-haspopup="menu" aria-expanded="false" aria-label="Centrar o cambiar la vista" title="Centrar o cambiar la vista">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17"/>')}</button><div class="s3-cams" role="menu" aria-label="Vistas de la esfera" hidden>${CAMS.map(([id, n, tip, , , key]) => `<button type="button" role="menuitemradio" aria-checked="false" data-cam="${id}"><b>${n}</b><kbd>${key}</kbd><small>${tip}</small></button>`).join("")}</div><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p>
+        <button type="button" class="s3-follow" aria-pressed="false" title="La cámara acompaña al aro de signos: se ve siempre abierto, con el Ascendente a la izquierda">${ic('<ellipse cx="12" cy="12" rx="9" ry="5"/><circle cx="12" cy="12" r="1.8"/><path d="M3 5V3h2M21 5V3h-2M3 19v2h2M21 19v2h-2"/>')}<span>Seguir la eclíptica</span></button><button type="button" class="s3-tgo s3-spin" title="El aro de signos da una vuelta entera y deja su rastro" hidden></button></div><button type="button" class="s3-pick" hidden><b></b><span aria-hidden="true">✕</span></button><div class="s3-zoom" role="group" aria-label="Zoom"><button type="button" class="s3-ib s3-cambtn" aria-haspopup="menu" aria-expanded="false" aria-label="Centrar o cambiar la vista" title="Centrar o cambiar la vista">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17"/>')}</button><div class="s3-cams" role="menu" aria-label="Vistas de la esfera" hidden>${CAMS.map(([id, n, tip, , , key]) => `<button type="button" role="menuitemradio" aria-checked="false" data-cam="${id}"><b>${n}</b><kbd>${key}</kbd><small>${tip}</small></button>`).join("")}</div><button type="button" class="s3-ib" data-zoom="1" aria-label="Acercar" title="Acercar">${ic('<path d="M12 5v14M5 12h14"/>')}</button><button type="button" class="s3-ib" data-zoom="-1" aria-label="Alejar" title="Alejar">${ic('<path d="M5 12h14"/>')}</button></div><p class="s3-step" aria-live="polite"></p>
         <p class="s3-tcap" aria-live="polite"></p><button type="button" class="s3-tgo s3-aim" aria-pressed="false" title="Levantá el aparato: se ve el cielo que tenés detrás de la pantalla" hidden>${ic('<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>')}<b>Apuntar</b></button></div>
       <div class="s3-bar">
         <button type="button" class="s3-ib" data-play="-1" aria-label="Retroceder el tiempo" title="Retroceder el tiempo" aria-pressed="false"></button>
@@ -453,7 +453,8 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     const ecl = fastEcl(k.armc, eps), eqL = axes((x, y, z) => eqToLocal(x, y, z, k.armc, lat));
     const eqv = (ra, dec, r = 1) => mul(eqToLocal(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec), k.armc, lat), r);
     const near = M[2][2] >= 0 ? 1 : -1;                  // qué mitad queda del lado de quien mira: la de arriba o la de abajo del horizonte
-    const dim = (...keys) => (!sel || sel === "houses" || keys.includes(sel) || m > 0 ? 1 : 0.22);
+    // lo que no está elegido queda en segundo plano, pero se tiene que seguir leyendo (en la guía, que va de a una cosa, casi se apaga)
+    const dim = (...keys) => (!sel || sel === "houses" || keys.includes(sel) || m > 0 ? 1 : guide >= 0 ? 0.22 : keys.includes("planets") ? 0.9 : 0.45);
     const items = [];                                     // { n: mitad cercana, z, f }
     // (`top`: siempre por delante del plano del horizonte, para que no cambie de golpe al cruzarlo)
     const add = (v, f, dz = 0, top = false) => items.push({ n: top || v[2] * near >= 0, z: dot(v, M[2]) + dz, f });
@@ -712,7 +713,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     const eqv = (ra, dec) => eqToLocal(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec), k.armc, lat);
     const pr = (v) => { const p = lookProject(v, look.az); return [cx + s * p[0], y0 - s * p[1], p[2]]; };
     const aa = (az, alt) => [cos(alt) * sin(az), cos(alt) * cos(az), sin(alt)];
-    const deg = s * D, dim = (...keys) => (!sel || sel === "houses" || keys.includes(sel) ? 1 : guide >= 0 ? 0.8 : 0.4), seen = (p) => p[2] > -0.86;
+    const deg = s * D, dim = (...keys) => (!sel || sel === "houses" || keys.includes(sel) ? 1 : guide >= 0 ? 0.8 : keys.includes("planets") ? 0.9 : 0.5), seen = (p) => p[2] > -0.86;
     const inView = (p, m2 = 30) => seen(p) && p[0] > -m2 && p[0] < VW + m2 && p[1] > -m2 && p[1] < VH + m2;
     g.save(); g.beginPath(); g.rect(0, 0, VW, VH); g.clip();
 
@@ -1145,6 +1146,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
   function paint() {
     const k = sky(), w = at(), h = hooks.get(), [y, mo, d] = w.date.split("-").map(Number);
     const now = epoch === "now";
+    paintPick();
     if (now) { const n = here && hooks.nearest(here.lat, here.lon); setText(q(".s3-place"), here ? (n ? `Cerca de ${n}` : "Tu ubicación") : (h.place || "Lugar de la carta").split(",")[0]); if (mini) q(".s3-info").hidden = !sel; if (!q("#s3-ver").hidden) paintSee(); }
     else setText(q(".s3-place"), (h.place || "Lugar de nacimiento").split(",")[0]);
     setText(q(".s3-when"), now ? `${DIA[dateOf(w).getDay()]} ${d} ${MES[mo - 1]} · ${w.time}` : `${d} ${MES[mo - 1]} ${y} · ${w.time}`);
@@ -1163,7 +1165,16 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     if (gl.dataset.s !== String(sg)) { gl.dataset.s = sg; gl.innerHTML = signHTML(sg); }
     setText(q(".s3-asc strong"), `${SIGNS[sg]} ${fmtPos(k.asc)}`);
   }
+  /** Qué está elegido, sobre la esfera: explica por qué lo demás se ve más tenue, y al tocarlo se suelta. */
+  function paintPick() {
+    const b = q(".s3-pick"), name = sel && (INFO[sel]?.[0] || BODY[sel]?.name || (sel === "houses" ? "Casas" : ""));
+    b.hidden = !name || guide >= 0 || !!mini;
+    if (b.hidden) return;
+    setText(b.querySelector("b"), name);
+    b.setAttribute("aria-label", `${name}, elegido. Tocá para soltarlo`);
+  }
   function paintSel() {
+    paintPick();
     qa("[data-sel]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sel === sel)));
     const el = q(".s3-info");
     if (sel === "houses") { const k = sky(), own = base.chart.houses.system; el.innerHTML = `<strong>Casas (${SYS_NAME[k.sys]}).</strong> ${HOUSES_INFO[k.sys]}${k.sys !== own ? " A esta latitud " + SYS_NAME[own] + " no está definido: se usa Porfirio, como en la carta." : ""}`; }
@@ -1352,6 +1363,7 @@ export function createSky3d(box, hooks, { home: mini = false, solo = false } = {
     for (const h of hits) { const dd = Math.hypot(h.x - x, h.y - y); if (dd < h.r + 6 && dd < bd) { bd = dd; best = h.id; } }
     if (best) select(best); else if (sel) { sel = null; paintSel(); need(); }
   });
+  q(".s3-pick").addEventListener("click", () => { sel = null; paintSel(); need(); });
   cv.addEventListener("pointercancel", (e) => { lift(e); drag = null; });
   /** Acerca (k > 1) o aleja la vista que esté abierta. */
   function zoomBy(k) {
